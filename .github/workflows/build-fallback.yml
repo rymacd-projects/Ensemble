@@ -1,13 +1,13 @@
 name: Build (fallback)
 
-# Same build as "Build", started by hand on an older Mac runner image
+# Same build as "Build", started by hand on an Intel Mac runner
 # for when macos-15 runners are backed up:  gh workflow run "Build (fallback)"
 on:
   workflow_dispatch:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
