@@ -155,9 +155,9 @@ struct SidebarView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .padding(.top, 14)
+            .padding(.top, 2)
             .padding(.horizontal, compact ? 0 : 8)
-            .padding(.bottom, 20)
+            .padding(.bottom, 8)
 
             VStack(spacing: 6) {
                 ForEach(orderedTabs, id: \.key) { tab in
@@ -187,8 +187,8 @@ struct SidebarView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.horizontal, compact ? 0 : 18)
-            .padding(.top, 26)
-            .padding(.bottom, 8)
+            .padding(.top, 14)
+            .padding(.bottom, 6)
 
             ScrollView {
                 VStack(spacing: 2) {
@@ -268,7 +268,6 @@ struct SidebarView: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(selected ? Theme.cyan : Theme.cyan.opacity(0.28), lineWidth: selected ? 2 : 1)
             )
-            .overlay(SelectShimmer(active: selected))
             .shadow(color: selected ? Theme.cyan.opacity(0.35) : .clear, radius: 6)
             .overlay(alignment: insertAtTop(key) ? .top : .bottom) {
                 // Insertion line: shows where the dragged tab will land; gone as soon as it drops.
@@ -441,34 +440,4 @@ private struct ShimmerModifier: ViewModifier {
 
 extension View {
     func shimmer() -> some View { modifier(ShimmerModifier()) }
-}
-
-
-/// A quick sweep of light across a tab when it becomes the selected one.
-private struct SelectShimmer: View {
-    let active: Bool
-    @State private var phase: CGFloat = -0.6
-    @State private var visible = false
-
-    var body: some View {
-        GeometryReader { geo in
-            LinearGradient(
-                colors: [.clear, Color.white.opacity(0.5), .clear],
-                startPoint: .leading, endPoint: .trailing
-            )
-            .frame(width: geo.size.width * 0.45)
-            .rotationEffect(.degrees(20))
-            .offset(x: geo.size.width * phase)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .opacity(visible ? 1 : 0)
-        .allowsHitTesting(false)
-        .onChange(of: active) { _, isOn in
-            guard isOn else { return }
-            phase = -0.6
-            visible = true
-            withAnimation(.easeInOut(duration: 0.8)) { phase = 1.2 }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { visible = false }
-        }
-    }
 }
