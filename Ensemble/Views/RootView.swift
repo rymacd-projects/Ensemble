@@ -138,22 +138,26 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
+            // Logo block: big icon with the title under it, centered, with a shimmer when the app opens.
+            VStack(spacing: compact ? 0 : 8) {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
-                    .frame(width: 34, height: 34)
+                    .scaledToFit()
+                    .frame(width: compact ? 46 : 84, height: compact ? 46 : 84)
+                    .shimmer()
                 if !compact {
                     Text("Ensemble")
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .font(.system(size: 30, weight: .bold, design: .rounded))
                         .foregroundStyle(Theme.gradient)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+                        .minimumScaleFactor(0.5)
+                        .shimmer()
                 }
             }
-            .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
-            .padding(.top, 38)
-            .padding(.horizontal, compact ? 0 : 18)
-            .padding(.bottom, 22)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 34)
+            .padding(.horizontal, compact ? 0 : 12)
+            .padding(.bottom, 24)
 
             VStack(spacing: 6) {
                 ForEach(orderedTabs, id: \.key) { tab in
@@ -404,4 +408,36 @@ struct VinylIcon: View {
             .frame(width: size, height: size)
         }
     }
+}
+
+
+/// A soft band of light that sweeps across the view when it first appears.
+private struct ShimmerModifier: ViewModifier {
+    @State private var phase: CGFloat = -0.6
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(
+                GeometryReader { geo in
+                    LinearGradient(
+                        colors: [.clear, Color.white.opacity(0.75), .clear],
+                        startPoint: .leading, endPoint: .trailing
+                    )
+                    .frame(width: geo.size.width * 0.5)
+                    .rotationEffect(.degrees(20))
+                    .offset(x: geo.size.width * phase)
+                    .blendMode(.plusLighter)
+                }
+                .allowsHitTesting(false)
+                .mask(content)
+            )
+            .onAppear {
+                phase = -0.6
+                withAnimation(.easeInOut(duration: 1.4).delay(0.35)) { phase = 1.2 }
+            }
+    }
+}
+
+extension View {
+    func shimmer() -> some View { modifier(ShimmerModifier()) }
 }
