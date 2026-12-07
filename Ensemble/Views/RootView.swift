@@ -116,7 +116,7 @@ struct SidebarView: View {
                 navRow("Cover Art", icon: "photo.on.rectangle", target: .coverArt)
                 navRow("Canvas", icon: "film", target: .canvas)
                 navRow("Upload", icon: "arrow.right", bold: true, target: .upload)
-                navRow("Sample Finder", icon: "custom.ear", target: .samples)
+                navRow("Sample Finder", icon: "custom.vinyl", target: .samples)
                 navRow("Master", icon: "star.fill", target: .master)
             }
             .padding(.horizontal, 10)
@@ -192,10 +192,9 @@ struct SidebarView: View {
                         // The clef's text box sits low, so lift it to the visual center.
                         Text(glyph).font(.system(size: 38, weight: .regular))
                             .offset(y: -4)
-                    } else if icon == "custom.ear" {
-                        EarShape()
-                            .stroke(style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                            .frame(width: 28, height: 28)
+                    } else if icon == "custom.vinyl" {
+                        VinylIcon()
+                            .frame(width: 30, height: 30)
                     } else {
                         Image(systemName: icon)
                             .font(.system(size: 23, weight: bold ? .black : .semibold))
@@ -306,25 +305,15 @@ struct SidebarView: View {
 }
 
 
-/// A drawn ear: the outer rim with the lobe, and the inner curl.
-struct EarShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            CGPoint(x: rect.minX + rect.width * x, y: rect.minY + rect.height * y)
+/// A vinyl record: the outer edge, grooves, the center label and the spindle hole.
+struct VinylIcon: View {
+    var body: some View {
+        ZStack {
+            Circle().stroke(lineWidth: 3)                       // edge
+            Circle().stroke(lineWidth: 1.4).scaleEffect(0.78)   // grooves
+            Circle().stroke(lineWidth: 1.4).scaleEffect(0.60)
+            Circle().stroke(lineWidth: 3).scaleEffect(0.34)     // label
+            Circle().frame(width: 4, height: 4)                 // spindle hole
         }
-        var path = Path()
-        // Outer rim and lobe
-        path.move(to: p(0.40, 0.94))
-        path.addCurve(to: p(0.13, 0.46), control1: p(0.22, 0.90), control2: p(0.12, 0.70))
-        path.addCurve(to: p(0.52, 0.06), control1: p(0.14, 0.20), control2: p(0.30, 0.06))
-        path.addCurve(to: p(0.86, 0.46), control1: p(0.76, 0.06), control2: p(0.90, 0.24))
-        path.addCurve(to: p(0.64, 0.82), control1: p(0.83, 0.64), control2: p(0.66, 0.68))
-        path.addCurve(to: p(0.40, 0.94), control1: p(0.62, 0.92), control2: p(0.52, 0.97))
-        // Inner curl
-        path.move(to: p(0.40, 0.66))
-        path.addCurve(to: p(0.45, 0.30), control1: p(0.30, 0.56), control2: p(0.30, 0.36))
-        path.addCurve(to: p(0.66, 0.46), control1: p(0.58, 0.25), control2: p(0.70, 0.34))
-        path.addCurve(to: p(0.55, 0.50), control1: p(0.64, 0.52), control2: p(0.58, 0.54))
-        return path
     }
 }
