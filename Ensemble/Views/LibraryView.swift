@@ -578,7 +578,7 @@ struct SongRow: View {
                 if library.analyzing.contains(song.id) && song.bpm == nil {
                     ProgressView().controlSize(.small)
                 } else {
-                    Text(song.bpm.map(String.init) ?? "—")
+                    Text(song.bpm == nil ? "—" : song.bpmText)
                 }
             }
             .font(.system(size: 13).monospacedDigit())

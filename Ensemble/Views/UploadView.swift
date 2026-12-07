@@ -329,7 +329,7 @@ struct UploadAssistantView: View {
                 .frame(width: 260)
 
                 Button("Copy title") { copy(song?.displayName ?? "") }.buttonStyle(GhostButtonStyle())
-                Button("Copy BPM") { copy(song?.bpm.map(String.init) ?? "") }.buttonStyle(GhostButtonStyle())
+                Button("Copy BPM") { copy(song?.bpmText ?? "") }.buttonStyle(GhostButtonStyle())
                 Spacer()
                 Button("Skip") { advance(markUploaded: false) }.buttonStyle(GhostButtonStyle())
                 Button(index + 1 >= jobs.count ? "Mark uploaded & finish" : "Mark uploaded & next") {

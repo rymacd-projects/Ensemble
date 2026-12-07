@@ -31,7 +31,8 @@ struct Song: Identifiable, Codable, Hashable {
     var originalName: String
     /// Creative title (AI-generated, editable).
     var creativeName: String
-    var bpm: Int?
+    /// Stored as a number with decimals. Older libraries saved whole numbers, which still load.
+    var bpm: Double?
     var duration: Double
     var dateAdded = Date()
     /// File name of Ensemble's private copy of the audio.
@@ -59,6 +60,9 @@ struct Song: Identifiable, Codable, Hashable {
         return "Uploaded to " + names.joined(separator: ", ")
     }
 
+    /// BPM with two decimal places, or empty when unknown.
+    var bpmText: String { bpm.map { String(format: "%.2f", $0) } ?? "" }
+
     var displayName: String { creativeName.isEmpty ? originalName : creativeName }
 
     /// The text a column shows for this song (used for sorting, searching and fitting widths).
@@ -66,7 +70,7 @@ struct Song: Identifiable, Codable, Hashable {
         switch columnID {
         case "creative": return displayName
         case "original": return originalName
-        case "bpm": return bpm.map(String.init) ?? ""
+        case "bpm": return bpmText
         case "time": return formatTime(duration)
         case "date": return dateAdded.formatted(date: .abbreviated, time: .omitted)
         case "uploaded": return uploadSummary

@@ -19,7 +19,30 @@ final class LibraryStore: ObservableObject {
 
     private var saveTask: Task<Void, Never>?
 
-    init() { load() }
+    init() {
+        load()
+        remeasureBPMOnce()
+    }
+
+    /// One time after the more precise BPM detector arrived: re-measure every saved song so the
+    /// old whole-number BPMs become two-decimal ones. Runs quietly in the background.
+    private func remeasureBPMOnce() {
+        let key = "bpmVersion"
+        guard UserDefaults.standard.integer(forKey: key) < 2, !songs.isEmpty else {
+            UserDefaults.standard.set(2, forKey: key)
+            return
+        }
+        let targets = songs.map { ($0.id, $0.url) }
+        Task { [self] in
+            for (id, url) in targets {
+                analyzing.insert(id)
+                let bpm = await Task.detached(priority: .utility) { BPMDetector.detect(url: url) }.value
+                if let bpm { update(id) { $0.bpm = bpm } }
+                analyzing.remove(id)
+            }
+            UserDefaults.standard.set(2, forKey: key)
+        }
+    }
 
     func song(_ id: UUID?) -> Song? {
         guard let id else { return nil }

@@ -5,13 +5,13 @@ import AVFoundation
 /// Fast and dependency-free; accurate for most beat-driven music, and the BPM column
 /// is editable for the rest.
 enum BPMDetector {
-    static func detect(url: URL) -> Int? {
+    static func detect(url: URL) -> Double? {
         guard let file = try? AVAudioFile(forReading: url), file.length > 0 else { return nil }
         let format = file.processingFormat
         let sampleRate = format.sampleRate
 
-        // Analyse up to 90 seconds from the middle of the track.
-        let maxFrames = AVAudioFramePosition(90 * sampleRate)
+        // Analyse up to 120 seconds from the middle of the track (longer = more precise).
+        let maxFrames = AVAudioFramePosition(120 * sampleRate)
         let frames = min(file.length, maxFrames)
         file.framePosition = max(0, (file.length - frames) / 2)
 
@@ -94,8 +94,31 @@ enum BPMDetector {
         }
 
         guard bestScore > 0, bestBPM > 0 else { return nil }
+
+        // Fine pass: the coarse search is only good to about half a BPM. Here we look within
+        // +/-0.75 BPM in steps of 0.01 and score how well the pulse lines up 1, 2, 4, 8, 16 and
+        // 32 beats later. A tiny tempo error grows with every beat, so the long distances pin
+        // the tempo down to hundredths of a BPM (for steady-tempo music, e.g. a DAW export).
+        let coarse = bestBPM
+        var fineBest = coarse
+        var fineScore: Float = -1
+        var candidate = coarse - 0.75
+        while candidate <= coarse + 0.75 {
+            let lag = envRate * 60 / candidate
+            var score: Float = 0
+            for beats in [1.0, 2.0, 4.0, 8.0, 16.0, 32.0] where lag * beats < Double(onset.count) * 0.6 {
+                score += autocorrelation(atLag: lag * beats)
+            }
+            if score > fineScore {
+                fineScore = score
+                fineBest = candidate
+            }
+            candidate += 0.01
+        }
+        bestBPM = fineBest
+
         while bestBPM < 70 { bestBPM *= 2 }
         while bestBPM > 180 { bestBPM /= 2 }
-        return Int(bestBPM.rounded())
+        return (bestBPM * 100).rounded() / 100
     }
 }

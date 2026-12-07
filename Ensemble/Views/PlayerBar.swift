@@ -102,7 +102,7 @@ struct PlayerBar: View {
 
     private var subtitle: String {
         guard let song else { return "Space plays/pauses · Enter restarts · ←/→ skip 5s" }
-        if let bpm = song.bpm { return "\(bpm) BPM · \(song.originalName)" }
+        if song.bpm != nil { return "\(song.bpmText) BPM · \(song.originalName)" }
         return song.originalName
     }
 }
