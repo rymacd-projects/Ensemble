@@ -1,0 +1,27 @@
+name: Build (fallback)
+
+# Same build as "Build", started by hand on an older Mac runner image
+# for when macos-15 runners are backed up:  gh workflow run "Build (fallback)"
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build
+        run: |
+          xcodebuild build \
+            -project Ensemble.xcodeproj \
+            -scheme Ensemble \
+            -configuration Release \
+            -destination 'platform=macOS' \
+            -derivedDataPath build
