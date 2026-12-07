@@ -179,3 +179,55 @@ struct LibraryDropDelegate: DropDelegate {
         return true
     }
 }
+
+/// A divider between two panes that you can drag to resize them (like a Mac window split view).
+/// Double-click it to snap back to the normal width.
+struct PaneDivider: View {
+    @Binding var width: Double
+    var minWidth: Double
+    var maxWidth: Double
+    var defaultWidth: Double
+    /// Dragging narrower than this snaps the pane to `minWidth` (used to collapse the sidebar to icons).
+    var collapseBelow: Double? = nil
+
+    @State private var startWidth: Double?
+    @State private var hovering = false
+
+    var body: some View {
+        let active = hovering || startWidth != nil
+        Rectangle()
+            .fill(active ? Theme.cyan.opacity(0.7) : Theme.hairline)
+            .frame(width: active ? 2 : 1)
+            .frame(width: 9)
+            .padding(.horizontal, -4)
+            .contentShape(Rectangle())
+            .onHover { inside in
+                if inside && !hovering {
+                    NSCursor.resizeLeftRight.push()
+                } else if !inside && hovering {
+                    NSCursor.pop()
+                }
+                hovering = inside
+            }
+            .onDisappear {
+                if hovering { NSCursor.pop(); hovering = false }
+            }
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                    .onChanged { drag in
+                        if startWidth == nil { startWidth = width }
+                        var proposed = (startWidth ?? width) + drag.translation.width
+                        if let collapseBelow, proposed < collapseBelow { proposed = minWidth }
+                        width = min(max(proposed, minWidth), maxWidth)
+                    }
+                    .onEnded { _ in startWidth = nil }
+            )
+            .onTapGesture(count: 2) {
+                withAnimation(.easeOut(duration: 0.15)) {
+                    width = abs(width - defaultWidth) < 1 && collapseBelow != nil ? minWidth : defaultWidth
+                }
+            }
+            .zIndex(1)
+            .help("Drag to resize. Double-click to reset.")
+    }
+}

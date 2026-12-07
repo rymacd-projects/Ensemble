@@ -12,6 +12,7 @@ This Linux workspace cannot compile Swift. After any change, push to GitHub and 
 - `Ensemble/Services/LibraryStore.swift`: import, drag-drop handling, editing, playlists, cover art, JSON persistence
 - `Ensemble/Services/PlayerService.swift`: AVPlayer queue, shuffle/repeat, keyboard shortcuts (NSEvent monitor; ignores sheets, panels, text fields)
 - Selection and keys: `PlayerService.select(_:in:)` is the single "selected song" for every tab (tabs call it on click); key monitor: Space = `spaceBar()`, Enter = `playSelected()`, Up/Down = `moveSelection`, Cmd+arrows = prev/next/volume. Every song list double-clicks to play.
+- `PaneDivider` (Components.swift) is the draggable split between panes (sidebar width in AppStorage `sidebarWidth`, collapses to icons under 150pt; Samples/Master list widths too). `PlayerService` touches `Paths.base/.playing` every ~5 s while playing; `auto-update.sh` waits (keeps the built app, `built_sha`) while that file is under 20 s old so music is never interrupted.
 - `Ensemble/Services/BPMDetector.swift`: tempo estimate
 - `Ensemble/Services/SpectrumAnalyzer.swift`: per-song loudness of 48 pitch bands over time (FFT), computed when a song starts; `PlayerBar`'s `WaveBackground` reads it at the live playback time
 - `Ensemble/Services/NameGenerator.swift`: creative names (Claude API if a key is saved in Keychain, otherwise offline)

@@ -134,3 +134,8 @@ Double-click a song to play it, in Your Music, playlists, Upload, Sample Finder 
 - **Cmd + Up / Down**: volume
 
 The keys are ignored while you're typing in a text box.
+
+
+## Resizing the panes
+
+Drag the thin divider between the sidebar and the page, or between the song list and the details in Sample Finder and Master, to make either side wider or narrower. Drag the sidebar narrow and it shrinks to icons. Double-click a divider to snap it back. Music keeps playing while you resize, switch tabs or select other songs. The background updater also waits until the music stops before it installs an update and restarts Ensemble.

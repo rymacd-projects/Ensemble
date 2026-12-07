@@ -13,15 +13,20 @@ struct RootView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var themes: ThemeStore
     @State private var destination: Destination = .library
+    @AppStorage("sidebarWidth") private var sidebarWidth = 232.0
 
     var body: some View {
         VStack(spacing: 0) {
             GeometryReader { geo in
-                let compact = geo.size.width < 1000   // narrow window: icons-only sidebar
+                // The sidebar can be dragged wider or narrower; the content always keeps room.
+                let maxSidebar = max(72, min(380, geo.size.width - 520))
+                let width = min(max(sidebarWidth, 72), maxSidebar)
+                let compact = width < 150   // narrow: icons only
                 HStack(spacing: 0) {
                     SidebarView(destination: $destination, compact: compact)
-                        .frame(width: compact ? 72 : 232)
-                    Rectangle().fill(Theme.hairline).frame(width: 1)
+                        .frame(width: width)
+                    PaneDivider(width: $sidebarWidth, minWidth: 72, maxWidth: maxSidebar,
+                                defaultWidth: 232, collapseBelow: 120)
                     content
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -91,6 +96,8 @@ struct SidebarView: View {
                     Text("Ensemble")
                         .font(.system(size: 20, weight: .bold, design: .rounded))
                         .foregroundStyle(Theme.gradient)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                 }
             }
             .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
@@ -176,7 +183,8 @@ struct SidebarView: View {
                 if !compact {
                     Text(title)
                         .font(.system(size: 14, weight: selected ? .semibold : .medium))
-                    Spacer()
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
                 }
             }
             .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)

@@ -35,22 +35,44 @@ FAILED="$(cat "$STATE/failed_sha" 2>/dev/null || true)"
 [ "$REMOTE" = "$INSTALLED" ] && exit 0
 [ "$REMOTE" = "$FAILED" ] && exit 0   # that version didn't build; wait for the next one
 
-log "New version $REMOTE found. Building."
-git checkout --quiet -f main 2>>"$LOG"
-git reset --hard --quiet origin/main 2>>"$LOG" || { log "Could not get the new code."; exit 0; }
+NEW="$REPO/build/Build/Products/Release/Ensemble.app"
+BUILT="$(cat "$STATE/built_sha" 2>/dev/null || true)"
 
 fail() { echo "$REMOTE" > "$STATE/failed_sha"; log "$1 Keeping the current version."; exit 0; }
 
-xcodegen generate >>"$LOG" 2>&1 || fail "XcodeGen failed."
-xcodebuild -project Ensemble.xcodeproj \
-  -scheme Ensemble \
-  -configuration Release \
-  -destination 'platform=macOS' \
-  -derivedDataPath build \
-  build >>"$LOG" 2>&1 || fail "Build failed."
+if [ "$BUILT" = "$REMOTE" ] && [ -d "$NEW" ]; then
+  : # already built earlier; the install was only waiting for the music to stop
+else
+  log "New version $REMOTE found. Building."
+  git checkout --quiet -f main 2>>"$LOG"
+  git reset --hard --quiet origin/main 2>>"$LOG" || { log "Could not get the new code."; exit 0; }
 
-NEW="$REPO/build/Build/Products/Release/Ensemble.app"
-[ -d "$NEW" ] || fail "Built app not found."
+  xcodegen generate >>"$LOG" 2>&1 || fail "XcodeGen failed."
+  xcodebuild -project Ensemble.xcodeproj \
+    -scheme Ensemble \
+    -configuration Release \
+    -destination 'platform=macOS' \
+    -derivedDataPath build \
+    build >>"$LOG" 2>&1 || fail "Build failed."
+
+  [ -d "$NEW" ] || fail "Built app not found."
+  echo "$REMOTE" > "$STATE/built_sha"
+fi
+
+# Never interrupt music: while a song is playing, wait. Ensemble touches a small file every few
+# seconds while it plays; if that file is fresh, try again on the next check.
+if pgrep -x Ensemble >/dev/null; then
+  for FLAG in "$HOME/Library/Containers/com.ensemble.app/Data/Library/Application Support/Ensemble/.playing" \
+              "$HOME/Library/Application Support/Ensemble/.playing"; do
+    if [ -f "$FLAG" ]; then
+      AGE=$(( $(date +%s) - $(stat -f %m "$FLAG") ))
+      if [ "$AGE" -lt 20 ]; then
+        log "Music is playing. Update is ready; waiting until it stops."
+        exit 0
+      fi
+    fi
+  done
+fi
 
 # Close Ensemble politely. It saves your library when it quits.
 WAS_RUNNING=0

@@ -6,6 +6,7 @@ struct SamplesView: View {
     @StateObject private var finder = SampleFinder()
     @State private var selectedID: UUID?
     @State private var search = ""
+    @AppStorage("samplesListWidth") private var listWidth = 300.0
 
     private var selected: Song? { library.song(selectedID) }
 
@@ -89,10 +90,10 @@ struct SamplesView: View {
                     }
                 }
             }
-            .frame(width: 300)
+            .frame(width: listWidth)
             .background(Theme.sidebar.opacity(0.6))
 
-            Rectangle().fill(Theme.hairline).frame(width: 1)
+            PaneDivider(width: $listWidth, minWidth: 160, maxWidth: 520, defaultWidth: 300)
 
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

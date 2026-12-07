@@ -18,7 +18,9 @@ enum RepeatMode: String {
 @MainActor
 final class PlayerService: ObservableObject {
     @Published private(set) var currentID: UUID?
-    @Published private(set) var isPlaying = false
+    @Published private(set) var isPlaying = false {
+        didSet { if !isPlaying { Self.clearPlayingFlag() } }
+    }
     @Published private(set) var currentTime: Double = 0
     @Published private(set) var duration: Double = 0
     @Published var shuffle = false { didSet { if shuffle != oldValue { rebuildOrder() } } }
@@ -51,10 +53,27 @@ final class PlayerService: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 if time.seconds.isFinite { self.currentTime = time.seconds }
+                if self.isPlaying { self.writePlayingFlag() }
             }
         }
         configureRemoteCommands()
         installKeyMonitor()
+    }
+
+    // MARK: - Playing flag (so the background updater never interrupts music)
+
+    private static let playingFlag = Paths.base.appendingPathComponent(".playing")
+    private var lastFlagWrite = Date.distantPast
+
+    /// While music plays, touch a small file every few seconds. The updater waits while it's fresh.
+    private func writePlayingFlag() {
+        guard Date().timeIntervalSince(lastFlagWrite) > 5 else { return }
+        lastFlagWrite = Date()
+        try? Data("playing".utf8).write(to: Self.playingFlag, options: .atomic)
+    }
+
+    private static func clearPlayingFlag() {
+        try? FileManager.default.removeItem(at: playingFlag)
     }
 
     // MARK: - Transport

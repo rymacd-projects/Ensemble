@@ -8,6 +8,7 @@ struct MasterView: View {
     @EnvironmentObject private var player: PlayerService
     @State private var search = ""
     @State private var dropTargeted = false
+    @AppStorage("masterListWidth") private var listWidth = 280.0
 
     private var songs: [Song] {
         guard !search.isEmpty else { return library.songs }
@@ -38,9 +39,9 @@ struct MasterView: View {
     private var mainBody: some View {
         HStack(spacing: 0) {
             songList
-                .frame(width: 280)
+                .frame(width: listWidth)
                 .background(Theme.sidebar.opacity(0.6))
-            Rectangle().fill(Theme.hairline).frame(width: 1)
+            PaneDivider(width: $listWidth, minWidth: 160, maxWidth: 520, defaultWidth: 280)
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
