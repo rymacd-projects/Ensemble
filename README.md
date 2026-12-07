@@ -144,3 +144,16 @@ Drag the thin divider between the sidebar and the page, or between the song list
 ## Cover art buttons
 
 Every cover square, on every tab (Your Music, playlists, Upload, Sample Finder, Master and the player bar), shows a play button that stays visible. Click it to play that song; it becomes a pause button while the song plays, and clicking it again pauses.
+
+
+## Sample Finder
+
+The page opens on the first song in your list and listens to it automatically (this needs an internet connection). WhoSampled is shown right inside the window, below the results; the WhoSampled buttons on each match search it there. If nothing is found, an animated check mark appears with "No samples were found in this song".
+
+## Cover Art tab
+
+Drop photos in (or press **Add Photos**). Any photo type the Mac can read works: JPEG, PNG, HEIC, TIFF, GIF, BMP, WebP and camera RAW. Videos are turned away. Every picture is cropped to a centered square and saved as a **3000 x 3000** JPEG, ready to upload. Click a picture to rename it, export it, or give it to a song (it also becomes that song's cover in Your Music).
+
+## Canvas tab (Spotify Canvas)
+
+Add a photo or video, drag it to position it inside the vertical 9:16 frame, zoom, and (for video) choose a 3 to 8 second part. Pick a song and press **Create Canvas**. Ensemble exports it at **1080 x 1920** (video as MP4 without sound, photos as JPEG) and keeps it in your list, assigned to the song. Use **Save…** to get the file for uploading in Spotify for Artists.
