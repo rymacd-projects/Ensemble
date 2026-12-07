@@ -75,6 +75,9 @@ struct MasterView: View {
         master.select(song)
     }
 
+    /// True when the song on screen is the one playing, so its panels can glow with the music.
+    private var glowing: Bool { master.selectedID != nil && master.selectedID == player.currentID }
+
     private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
         if let file = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }) {
             DropLoader.fileURLs(from: [file]) { urls in
@@ -161,6 +164,7 @@ struct MasterView: View {
                             .padding(.horizontal, 16)
                             .padding(.vertical, 6)
                             .background(master.selectedID == song.id ? Theme.blue.opacity(0.28) : .clear)
+                            .musicGlow(active: song.id == player.currentID, bands: 0..<48, radius: 8)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -339,6 +343,7 @@ struct MasterView: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassPanel(radius: 16)
+        .musicGlow(active: glowing, bands: 0..<48, radius: 16)
     }
 
     /// Live score while the song plays: it follows what's playing right now (about the last 10 seconds).
@@ -383,6 +388,7 @@ struct MasterView: View {
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .glassPanel(radius: 16)
+                    .musicGlow(active: true, bands: 4..<30, radius: 16)
                 }
             }
         } else if let song {
@@ -421,9 +427,11 @@ struct MasterView: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassPanel(radius: 14)
+        .musicGlow(active: glowing, bands: title == "Mix" ? 0..<24 : 24..<48, radius: 14)
     }
 
     private func graphCard<Content: View>(_ title: String, _ caption: String,
+                                          bands: Range<Int> = 0..<48,
                                           @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.system(size: 14, weight: .semibold))
@@ -433,6 +441,7 @@ struct MasterView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassPanel(radius: 14)
+        .musicGlow(active: glowing, bands: bands, radius: 14)
     }
 
     private func metrics(_ r: MasterReport) -> some View {
@@ -445,7 +454,7 @@ struct MasterView: View {
             ("Bass centered", r.isStereo ? String(format: "%.2f", r.lowCorrelation) : "mono")
         ]
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
-            ForEach(items, id: \.0) { item in
+            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.0.uppercased())
                         .font(.system(size: 10, weight: .bold))
@@ -456,6 +465,7 @@ struct MasterView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .glassPanel(radius: 12)
+                .musicGlow(active: glowing, bands: (index * 8)..<(index * 8 + 8), radius: 12)
             }
         }
     }

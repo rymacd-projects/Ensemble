@@ -231,3 +231,51 @@ struct PaneDivider: View {
             .help("Drag to resize. Double-click to reset.")
     }
 }
+
+/// A soft glow around a panel that follows the music: brighter on louder moments in the
+/// frequency range it's tied to. Kept subtle on purpose. Does nothing unless `active` and playing.
+struct MusicGlow: ViewModifier {
+    @EnvironmentObject private var player: PlayerService
+    let active: Bool
+    let bands: Range<Int>
+    let radius: CGFloat
+
+    private func level() -> Double {
+        guard let spectrum = player.spectrum, !bands.isEmpty else { return 0 }
+        let time = player.liveTime()
+        var sum: Float = 0
+        var count: Float = 0
+        for band in bands where band >= 0 && band < spectrum.bands {
+            sum += spectrum.level(at: time, band: band)
+            count += 1
+        }
+        guard count > 0 else { return 0 }
+        return Double(min(1, sum / count * 1.5))
+    }
+
+    func body(content: Content) -> some View {
+        let running = active && player.isPlaying
+        TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: !running)) { _ in
+            let l = running ? level() : 0
+            content
+                .overlay(
+                    RoundedRectangle(cornerRadius: radius)
+                        .strokeBorder(Theme.cyan.opacity(running ? 0.10 + 0.40 * l : 0), lineWidth: 1.2)
+                        .allowsHitTesting(false)
+                )
+                .background(
+                    RoundedRectangle(cornerRadius: radius)
+                        .fill(Theme.cyan.opacity(running ? 0.015 + 0.07 * l : 0))
+                        .shadow(color: Theme.cyan.opacity(running ? 0.04 + 0.22 * l : 0), radius: 4 + 10 * l)
+                        .allowsHitTesting(false)
+                )
+                .animation(.easeOut(duration: 0.14), value: l)
+        }
+    }
+}
+
+extension View {
+    func musicGlow(active: Bool, bands: Range<Int> = 0..<48, radius: CGFloat = 14) -> some View {
+        modifier(MusicGlow(active: active, bands: bands, radius: radius))
+    }
+}
