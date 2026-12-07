@@ -113,8 +113,10 @@ git tag v1.0.1 && git push origin v1.0.1
 Apps downloaded from a Release aren't notarized, so macOS asks you to right-click the app and choose **Open** the first time. Building from source with `install.sh` avoids that.
 
 
-## Master tab (mix and master score)
+## Master tab (mix and master rating)
 
-Open **Master** in the sidebar, then drop a song onto the window (a file from Finder, or a song from Your Music) or pick one from the list. Ensemble listens to the whole song and shows a graph of the mix (frequency balance and loudness through the song), plus a score out of 10 for the mix, the master and overall. The ten stars change from red to green as the score rises. A score of 8 or more with a solid mix and master says **Ready to upload**; a weak mix or master always scores below 5.
+Open **Master** in the sidebar. Drop a song onto the window (a file from Finder, or a song from Your Music) or pick one from the list. Ensemble listens to the whole song and shows graphs of the mix (frequency balance and loudness through the song) plus a rating from **1 to 5 stars** for the mix, the master and overall. Low scores are rounded up to the next 0.1. The star color follows your window theme and brightens as the rating rises. A high rating with a solid mix and master says **Ready to upload**; a weak mix or master always rates below 3.
 
-The score compares the song with typical numbers for finished, released music (streaming loudness targets, peak ceiling, tonal balance, stereo and bass rules). Those numbers are built into the app, so it's a guide, not a verdict. A separate "compared with your library" section compares the song with the other songs in Ensemble only.
+**Live:** play a song and open the Master tab (or keep it open as the music changes). It jumps to the song that's playing and shows a live rating for what you're hearing right now (the last 10 seconds), a moving line on the loudness graph, and a bright "playing now" line on the frequency graph.
+
+The rating compares the song with typical numbers for finished, released music (streaming loudness targets, peak ceiling, tonal balance, stereo and bass rules). Those numbers are built into the app, so it's a guide, not a verdict. A separate "compared with your library" section compares the song with the other songs in Ensemble only.

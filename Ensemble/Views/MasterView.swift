@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct MasterView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var master: MasterStore
+    @EnvironmentObject private var player: PlayerService
     @State private var search = ""
     @State private var dropTargeted = false
 
@@ -23,7 +24,11 @@ struct MasterView: View {
                 master.select(song)
                 library.masterSongID = nil
             }
-            .onAppear { master.learnLibrary(library.songs) }
+            .onAppear {
+                master.learnLibrary(library.songs)
+                followPlayingSong()
+            }
+            .onChange(of: player.currentID) { _, _ in followPlayingSong() }
     }
 
     private var mainBody: some View {
@@ -57,6 +62,12 @@ struct MasterView: View {
         .onDrop(of: [.fileURL, .plainText], isTargeted: $dropTargeted) { providers in
             handleDrop(providers)
         }
+    }
+
+    /// Landing on this tab (or the music moving to the next song) jumps to the song that's playing.
+    private func followPlayingSong() {
+        guard let id = player.currentID, let song = library.song(id), master.external == nil || player.isPlaying else { return }
+        master.select(song)
     }
 
     private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
@@ -131,10 +142,10 @@ struct MasterView: View {
                                 }
                                 Spacer(minLength: 4)
                                 if let report = master.reports[song.id] {
-                                    let score = MasterScorer.score(report).overall
-                                    Text(String(format: "%.1f", score))
+                                    let stars = MasterScorer.stars(MasterScorer.score(report).overall)
+                                    Text(String(format: "%.1f", stars))
                                         .font(.system(size: 12, weight: .bold).monospacedDigit())
-                                        .foregroundStyle(MasterScorer.color(for: score))
+                                        .foregroundStyle(MasterScorer.color(forStars: stars))
                                 } else if master.busy.contains(song.id) {
                                     ProgressView().controlSize(.small)
                                 }
@@ -178,7 +189,7 @@ struct MasterView: View {
                     .foregroundStyle(Theme.gradient)
                 Text("Drag a song here to score it")
                     .font(.title3.weight(.semibold))
-                Text("Ensemble listens to the whole song, graphs the mix, and gives the mix and master a score out of 10.")
+                Text("Ensemble listens to the whole song, graphs the mix, and rates the mix and master from 1 to 5 stars. Play a song and the score updates live as you listen.")
                     .foregroundStyle(Theme.textSecondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 420)
@@ -231,18 +242,26 @@ struct MasterView: View {
                     }
                 }
 
-                scoreCard(score)
+                liveCard(report: report, song: song)
+
+                scoreCard(score, title: song != nil && song?.id == player.currentID ? "WHOLE SONG" : nil)
 
                 HStack(alignment: .top, spacing: 16) {
                     miniScore("Mix", score.mix, "Balance, stereo image, movement")
                     miniScore("Master", score.master, "Loudness, peaks, dynamics")
                 }
 
-                graphCard("Frequency balance", "Bars are your song. The shaded band is where released music sits.") {
-                    FrequencyGraph(report: report, library: comparison)
+                graphCard("Frequency balance", "The line is your song. The shaded band is where released music sits. While it plays, the bright line is what you're hearing right now.") {
+                    liveWrap(songID != nil && songID == player.currentID) { time in
+                        FrequencyGraph(report: report, library: comparison,
+                                       live: time.flatMap { MasterScorer.liveReport(from: report, at: $0) })
+                    }
                 }
-                graphCard("Loudness through the song", "Short-term loudness. The green zone is where most releases sit (-14 to -8 LUFS).") {
-                    LoudnessGraph(report: report)
+                graphCard("Loudness through the song", "Short-term loudness. The shaded zone is where most releases sit (-14 to -8 LUFS).") {
+                    liveWrap(songID != nil && songID == player.currentID) { time in
+                        LoudnessGraph(report: report,
+                                      playhead: time.map { report.duration > 0 ? min(1, max(0, $0 / report.duration)) : 0 })
+                    }
                 }
 
                 metrics(report)
@@ -255,7 +274,7 @@ struct MasterView: View {
                         ForEach(score.notes) { note in
                             HStack(alignment: .top, spacing: 10) {
                                 Image(systemName: note.good ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                                    .foregroundStyle(note.good ? Color.green : Color.orange)
+                                    .foregroundStyle(note.good ? Theme.cyan : Color.white.opacity(0.7))
                                 Text(note.text).font(.system(size: 13))
                                 Spacer(minLength: 0)
                             }
@@ -268,7 +287,7 @@ struct MasterView: View {
 
                 libraryCard(report, comparison: comparison, excluding: songID)
 
-                Text("The score compares your song with typical numbers for finished, released music (streaming loudness targets, peak limits, tonal balance, stereo and bass rules). It's built into Ensemble and is a guide, not a verdict. The \"your library\" comparison uses only the songs in Ensemble.")
+                Text("The star rating compares your song with typical numbers for finished, released music (streaming loudness targets, peak limits, tonal balance, stereo and bass rules). It's built into Ensemble and is a guide, not a verdict. The \"your library\" comparison uses only the songs in Ensemble.")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.textSecondary)
             }
@@ -276,14 +295,20 @@ struct MasterView: View {
         }
     }
 
-    private func scoreCard(_ score: MasterScore) -> some View {
-        let color = MasterScorer.color(for: score.overall)
+    private func scoreCard(_ score: MasterScore, title: String? = nil) -> some View {
+        let stars = MasterScorer.stars(score.overall)
+        let color = MasterScorer.color(forStars: stars)
         return VStack(alignment: .leading, spacing: 12) {
+            if let title {
+                Text(title)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Theme.textSecondary)
+            }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(String(format: "%.1f", score.overall))
+                Text(String(format: "%.1f", stars))
                     .font(.system(size: 54, weight: .heavy, design: .rounded).monospacedDigit())
                     .foregroundStyle(color)
-                Text("/ 10")
+                Text("/ 5")
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(Theme.textSecondary)
                 Spacer()
@@ -294,7 +319,7 @@ struct MasterView: View {
                     .background(Capsule().fill(color.opacity(0.22)))
                     .foregroundStyle(color)
             }
-            StarsView(score: score.overall, size: 30)
+            StarsView(stars: stars, size: 30)
             Text(score.verdict.detail)
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.textSecondary)
@@ -304,16 +329,81 @@ struct MasterView: View {
         .glassPanel(radius: 16)
     }
 
-    private func miniScore(_ title: String, _ value: Double, _ caption: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+    /// Live score while the song plays: it follows what's playing right now (about the last 10 seconds).
+    @ViewBuilder
+    private func liveCard(report: MasterReport, song: Song?) -> some View {
+        if let song, song.id == player.currentID {
+            TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                let time = player.liveTime()
+                if let live = MasterScorer.liveReport(from: report, at: time) {
+                    let score = MasterScorer.score(live)
+                    let stars = MasterScorer.stars(score.overall)
+                    let color = MasterScorer.color(forStars: stars)
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
+                            Circle().fill(player.isPlaying ? Theme.cyan : Theme.textSecondary)
+                                .frame(width: 9, height: 9)
+                            Text(player.isPlaying ? "LIVE" : "PAUSED")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(Theme.cyan)
+                            Text(formatTime(time))
+                                .font(.system(size: 11).monospacedDigit())
+                                .foregroundStyle(Theme.textSecondary)
+                            Spacer()
+                            Text(String(format: "Mix %.1f · Master %.1f",
+                                        MasterScorer.stars(score.mix), MasterScorer.stars(score.master)))
+                                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(Theme.textSecondary)
+                        }
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(String(format: "%.1f", stars))
+                                .font(.system(size: 44, weight: .heavy, design: .rounded).monospacedDigit())
+                                .foregroundStyle(color)
+                            Text("/ 5").font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Theme.textSecondary)
+                            Spacer()
+                            StarsView(stars: stars, size: 22)
+                        }
+                        Text("What you're hearing right now (the last 10 seconds).")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .glassPanel(radius: 16)
+                }
+            }
+        } else if let song {
+            Button {
+                player.play(song, in: library.songs)
+            } label: {
+                Label("Play this song to hear its score live", systemImage: "play.fill")
+            }
+            .buttonStyle(GhostButtonStyle())
+        }
+    }
+
+    @ViewBuilder
+    private func liveWrap<Content: View>(_ live: Bool,
+                                         @ViewBuilder content: @escaping (Double?) -> Content) -> some View {
+        if live {
+            TimelineView(.periodic(from: .now, by: 0.25)) { _ in content(player.liveTime()) }
+        } else {
+            content(nil)
+        }
+    }
+
+    private func miniScore(_ title: String, _ score: Double, _ caption: String) -> some View {
+        let value = MasterScorer.stars(score)
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(title).font(.system(size: 14, weight: .semibold))
                 Spacer()
                 Text(String(format: "%.1f", value))
                     .font(.system(size: 18, weight: .bold).monospacedDigit())
-                    .foregroundStyle(MasterScorer.color(for: value))
+                    .foregroundStyle(MasterScorer.color(forStars: value))
             }
-            StarsView(score: value, size: 14)
+            StarsView(stars: value, size: 14)
             Text(caption).font(.system(size: 11)).foregroundStyle(Theme.textSecondary)
         }
         .padding(14)
@@ -395,16 +485,17 @@ struct MasterView: View {
 
 // MARK: - Stars
 
-/// Ten stars, filled up to the score, in a color that moves from red to green as the score rises.
+/// Five stars, filled up to the rating (1...5). The color follows the window's theme and
+/// brightens as the rating rises.
 struct StarsView: View {
-    let score: Double
+    let stars: Double
     let size: CGFloat
 
     var body: some View {
-        let color = MasterScorer.color(for: score)
-        HStack(spacing: size * 0.12) {
-            ForEach(0..<10, id: \.self) { i in
-                let fill = min(1, max(0, score - Double(i)))
+        let color = MasterScorer.color(forStars: stars)
+        HStack(spacing: size * 0.18) {
+            ForEach(0..<5, id: \.self) { i in
+                let fill = min(1, max(0, stars - Double(i)))
                 Image(systemName: "star.fill")
                     .font(.system(size: size))
                     .foregroundStyle(Color.white.opacity(0.14))
@@ -426,6 +517,7 @@ struct StarsView: View {
 struct FrequencyGraph: View {
     let report: MasterReport
     let library: LibraryComparison?
+    var live: MasterReport? = nil
 
     private let low = -26.0
     private let high = 10.0
@@ -458,7 +550,7 @@ struct FrequencyGraph: View {
                     band.addLine(to: CGPoint(x: x(i), y: y(MasterScorer.targetBands[i] - MasterScorer.tolerance[i])))
                 }
                 band.closeSubpath()
-                context.fill(band, with: .color(Color.green.opacity(0.18)))
+                context.fill(band, with: .color(Theme.blue.opacity(0.30)))
 
                 // Your library's average sound
                 if let library, library.averageBands.count == count {
@@ -484,11 +576,28 @@ struct FrequencyGraph: View {
                 context.fill(fill, with: .linearGradient(
                     Gradient(colors: [Theme.cyan.opacity(0.35), Theme.blue.opacity(0.05)]),
                     startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
-                context.stroke(curve, with: .color(Theme.cyan), lineWidth: 2.5)
-                for i in 0..<min(count, report.bandDB.count) {
-                    let p = CGPoint(x: x(i), y: y(report.bandDB[i]))
-                    context.fill(Path(ellipseIn: CGRect(x: p.x - 3.5, y: p.y - 3.5, width: 7, height: 7)),
-                                 with: .color(Theme.cyan))
+                context.stroke(curve, with: .color(Theme.cyan.opacity(live == nil ? 1 : 0.45)), lineWidth: live == nil ? 2.5 : 1.5)
+                if live == nil {
+                    for i in 0..<min(count, report.bandDB.count) {
+                        let p = CGPoint(x: x(i), y: y(report.bandDB[i]))
+                        context.fill(Path(ellipseIn: CGRect(x: p.x - 3.5, y: p.y - 3.5, width: 7, height: 7)),
+                                     with: .color(Theme.cyan))
+                    }
+                }
+
+                // What's playing right now
+                if let live {
+                    var now = Path()
+                    for i in 0..<min(count, live.bandDB.count) {
+                        let p = CGPoint(x: x(i), y: y(live.bandDB[i]))
+                        if i == 0 { now.move(to: p) } else { now.addLine(to: p) }
+                    }
+                    context.stroke(now, with: .color(.white), lineWidth: 3)
+                    for i in 0..<min(count, live.bandDB.count) {
+                        let p = CGPoint(x: x(i), y: y(live.bandDB[i]))
+                        context.fill(Path(ellipseIn: CGRect(x: p.x - 4, y: p.y - 4, width: 8, height: 8)),
+                                     with: .color(.white))
+                    }
                 }
             }
             .frame(height: 170)
@@ -503,7 +612,8 @@ struct FrequencyGraph: View {
             }
             HStack(spacing: 14) {
                 legend(Theme.cyan, "This song")
-                legend(Color.green.opacity(0.6), "Typical released music")
+                legend(Theme.blue.opacity(0.7), "Typical released music")
+                if live != nil { legend(.white, "Playing now") }
                 if library != nil { legend(.white.opacity(0.6), "Your library (dashed)") }
                 Spacer()
                 Text("Hz").font(.system(size: 10)).foregroundStyle(Theme.textSecondary)
@@ -521,6 +631,7 @@ struct FrequencyGraph: View {
 
 struct LoudnessGraph: View {
     let report: MasterReport
+    var playhead: Double? = nil
 
     private let low = -30.0
     private let high = -4.0
@@ -533,7 +644,7 @@ struct LoudnessGraph: View {
             }
             // Where most releases sit
             let zone = CGRect(x: 0, y: y(-8), width: size.width, height: y(-14) - y(-8))
-            context.fill(Path(zone), with: .color(Color.green.opacity(0.16)))
+            context.fill(Path(zone), with: .color(Theme.blue.opacity(0.30)))
 
             for lufs in stride(from: -28.0, through: -4.0, by: 6.0) {
                 var line = Path()
@@ -566,6 +677,15 @@ struct LoudnessGraph: View {
             avg.addLine(to: CGPoint(x: size.width, y: y(report.lufs)))
             context.stroke(avg, with: .color(.white.opacity(0.55)),
                            style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+
+            // Where the song is right now
+            if let playhead {
+                let px = CGFloat(playhead) * size.width
+                var line = Path()
+                line.move(to: CGPoint(x: px, y: 0))
+                line.addLine(to: CGPoint(x: px, y: size.height))
+                context.stroke(line, with: .color(.white), lineWidth: 2)
+            }
         }
         .frame(height: 140)
     }

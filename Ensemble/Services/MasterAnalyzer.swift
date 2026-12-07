@@ -17,9 +17,17 @@ struct MasterReport: Codable, Equatable {
     var timeline: [Double]        // short-term loudness once per second
     var duration: Double
     var isStereo: Bool
+    var segments: [MasterSegment]?   // one per second, for the live score
 
     /// Peak-to-loudness ratio: a quick read on how squashed or open the master is.
     var plr: Double { truePeakDB - lufs }
+}
+
+/// One second of the song: the numbers the live score is built from.
+struct MasterSegment: Codable, Equatable {
+    var bands: [Double]       // average power in each octave band (linear)
+    var peakDB: Double
+    var clipFraction: Double
 }
 
 /// A small K-weighting filter (BS.1770): a high shelf then a gentle high-pass.
@@ -128,6 +136,25 @@ enum MasterAnalyzer {
         var prevR = [0.0, 0.0, 0.0]
         var totalFrames = 0
 
+        // Per-second numbers for the live score.
+        let secLen = max(1, Int(sr))
+        var binBand = [Int](repeating: -1, count: n / 2)
+        let earlyBinHz = sr / Double(n)
+        for bin in 1..<(n / 2) {
+            let f = Double(bin) * earlyBinHz
+            for (b, c) in bandCenters.enumerated() where f >= c / 2.0.squareRoot() && f < c * 2.0.squareRoot() {
+                binBand[bin] = b
+                break
+            }
+        }
+        var secPower: [[Double]] = []
+        var secFrames: [Int] = []
+        var secPeaks: [Double] = []
+        var secClips: [Int] = []
+        var curPeak = 0.0
+        var curClips = 0
+        var curSamples = 0
+
         let chunk: AVAudioFrameCount = 32768
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunk) else { return nil }
 
@@ -161,10 +188,18 @@ enum MasterAnalyzer {
                 // Peaks and clipping
                 let al = abs(l), ar = abs(r)
                 samplePeak = max(samplePeak, al, stereo ? ar : 0)
-                if al >= 0.999 { clipped += 1 }
-                if stereo && ar >= 0.999 { clipped += 1 }
-                truePeak = max(truePeak, interpolatedPeak(&prevL, l))
-                if stereo { truePeak = max(truePeak, interpolatedPeak(&prevR, r)) }
+                if al >= 0.999 { clipped += 1; curClips += 1 }
+                if stereo && ar >= 0.999 { clipped += 1; curClips += 1 }
+                var peakHere = interpolatedPeak(&prevL, l)
+                if stereo { peakHere = max(peakHere, interpolatedPeak(&prevR, r)) }
+                truePeak = max(truePeak, peakHere)
+                curPeak = max(curPeak, al, stereo ? ar : 0, peakHere)
+                curSamples += 1
+                if curSamples == secLen {
+                    secPeaks.append(curPeak)
+                    secClips.append(curClips)
+                    curPeak = 0; curClips = 0; curSamples = 0
+                }
 
                 // Average level, balance and stereo image
                 sumSq += l * l + (stereo ? r * r : 0)
@@ -208,9 +243,18 @@ enum MasterAnalyzer {
                                                      cosT: cosT, sinT: sinT, reversed: reversed)
                             }
                         }
-                        for j in 0..<(n / 2) {
-                            power[j] += Double(re[j] * re[j] + im[j] * im[j])
+                        let sec = (totalFrames + i) / secLen
+                        while secPower.count <= sec {
+                            secPower.append([Double](repeating: 0, count: 10))
+                            secFrames.append(0)
                         }
+                        for j in 0..<(n / 2) {
+                            let p = Double(re[j] * re[j] + im[j] * im[j])
+                            power[j] += p
+                            let b = binBand[j]
+                            if b >= 0 { secPower[sec][b] += p }
+                        }
+                        secFrames[sec] += 1
                         frames += 1
                         frameBuf.removeAll(keepingCapacity: true)
                         skip = n
@@ -221,6 +265,10 @@ enum MasterAnalyzer {
         }
 
         guard totalFrames > Int(sr * 0.5), sub.count >= 4, frames > 0 else { return nil }
+        if curSamples > 0 {
+            secPeaks.append(curPeak)
+            secClips.append(curClips)
+        }
 
         // Integrated loudness: 400 ms blocks, absolute gate -70 LUFS, relative gate -10 LU.
         var prefix = [Double](repeating: 0, count: sub.count + 1)
@@ -289,6 +337,15 @@ enum MasterAnalyzer {
             timeline = (0..<900).map { shortTerm[min(shortTerm.count - 1, Int(Double($0) * step))] }
         }
 
+        var segments: [MasterSegment] = []
+        for s in 0..<secPeaks.count {
+            let hasBands = s < secPower.count && secFrames[s] > 0
+            let bands = hasBands ? secPower[s].map { $0 / Double(secFrames[s]) }
+                                 : [Double](repeating: 1e-20, count: 10)
+            segments.append(MasterSegment(bands: bands, peakDB: db(secPeaks[s]),
+                                          clipFraction: Double(secClips[s]) / (Double(secLen) * channels)))
+        }
+
         return MasterReport(
             lufs: lufs,
             truePeakDB: db(peak),
@@ -303,7 +360,8 @@ enum MasterAnalyzer {
             dcOffset: dc,
             timeline: timeline,
             duration: Double(totalFrames) / sr,
-            isStereo: stereo
+            isStereo: stereo,
+            segments: segments
         )
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import AppKit
 
 struct MasterNote: Identifiable {
     let id = UUID()
@@ -151,7 +152,7 @@ enum MasterScorer {
         var overall = mix * 0.55 + master * 0.45
         // A weak mix or master can't hide behind the other score.
         if mix < 5 || master < 4 || r.clipFraction > 0.002 || r.lufs < -24 {
-            overall = min(overall, 4.9)
+            overall = min(overall, 4.7)
         }
         overall = clamp(overall)
 
@@ -171,10 +172,53 @@ enum MasterScorer {
         return MasterScore(mix: mix, master: master, overall: overall, verdict: verdict, notes: ordered)
     }
 
-    /// Red at the bottom, orange, yellow, then green as the score climbs.
-    static func color(for score: Double) -> Color {
-        let s = min(10, max(0, score))
-        let hue = s < 5 ? (s / 5) * 0.10 : 0.10 + ((s - 5) / 5) * 0.30
-        return Color(hue: hue, saturation: 0.85, brightness: 0.96)
+    /// The 1-5 star rating shown to the user: the 0-10 score stretched onto 1...5, rounded UP to
+    /// the next 0.1 so a low score never looks lower than it is.
+    static func stars(_ score: Double) -> Double {
+        let value = 1 + min(10, max(0, score)) * 0.4
+        return min(5, max(1, (value * 10 - 1e-6).rounded(.up) / 10))
+    }
+
+    /// Follows the window's theme: a dim shade of the theme color at 1 star, brightening
+    /// to the theme's light accent by 5 stars. (No reds, unless the theme itself is red.)
+    static func color(forStars stars: Double) -> Color {
+        let t = min(1, max(0, (stars - 1) / 4))
+        let low = NSColor(Theme.blue).usingColorSpace(.sRGB)?.blended(withFraction: 0.45, of: .black)
+        let high = NSColor(Theme.cyan).usingColorSpace(.sRGB)?.blended(withFraction: 0.20, of: .white)
+        guard let low, let high, let mixed = low.blended(withFraction: CGFloat(t), of: high) else { return Theme.cyan }
+        return Color(nsColor: mixed)
+    }
+
+    /// A report that reflects only the last few seconds up to `time`, so the score can move
+    /// while the song plays. Returns nil for reports saved without per-second data.
+    static func liveReport(from r: MasterReport, at time: Double, window: Int = 10) -> MasterReport? {
+        guard let segments = r.segments, !segments.isEmpty else { return nil }
+        let end = min(segments.count, max(2, Int(time) + 1))
+        let start = max(0, end - window)
+        let slice = Array(segments[start..<end])
+        guard !slice.isEmpty else { return nil }
+
+        var power = [Double](repeating: 0, count: 10)
+        for segment in slice {
+            for b in 0..<min(10, segment.bands.count) { power[b] += segment.bands[b] }
+        }
+        let dB = power.map { 10 * log10(max($0 / Double(slice.count), 1e-20)) }
+        let reference = (dB[2] + dB[3] + dB[4]) / 3
+
+        var live = r
+        live.bandDB = dB.map { $0 - reference }
+        live.truePeakDB = slice.map(\.peakDB).max() ?? r.truePeakDB
+        live.clipFraction = slice.map(\.clipFraction).reduce(0, +) / Double(slice.count)
+
+        if !r.timeline.isEmpty, r.duration > 0 {
+            let lo = min(r.timeline.count - 1, Int(Double(start) / r.duration * Double(r.timeline.count)))
+            let hi = min(r.timeline.count - 1, max(lo, Int(Double(end) / r.duration * Double(r.timeline.count))))
+            let values = Array(r.timeline[lo...hi]).filter { $0 > -70 }
+            if !values.isEmpty {
+                let mean = values.map { pow(10, $0 / 10) }.reduce(0, +) / Double(values.count)
+                live.lufs = 10 * log10(mean)
+            }
+        }
+        return live
     }
 }

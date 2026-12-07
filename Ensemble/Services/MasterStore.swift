@@ -26,7 +26,7 @@ final class MasterStore: ObservableObject {
     @Published private(set) var learnTotal = 0
 
     private let cacheURL = Paths.base.appendingPathComponent("master-cache.json")
-    private let cacheVersion = 1
+    private let cacheVersion = 2
     private var learning = false
 
     private struct Cache: Codable {
