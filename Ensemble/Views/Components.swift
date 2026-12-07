@@ -27,6 +27,44 @@ struct ArtView: View {
     }
 }
 
+/// Cover art with a play/pause button that is always visible on the square. Clicking it plays the
+/// song, or pauses/resumes it when it's the one already loaded. Used on every tab.
+struct PlayableArt: View {
+    let song: Song
+    let queue: [Song]
+    var size: CGFloat = 40
+    var radius: CGFloat = 6
+
+    @EnvironmentObject private var player: PlayerService
+
+    private var isCurrent: Bool { player.currentID == song.id }
+    private var showsPause: Bool { isCurrent && player.isPlaying }
+
+    var body: some View {
+        ZStack {
+            ArtView(song: song, size: size, radius: radius)
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(Color.black.opacity(isCurrent ? 0.45 : 0.30))
+                .frame(width: size, height: size)
+            Image(systemName: showsPause ? "pause.fill" : "play.fill")
+                .font(.system(size: max(10, size * 0.34), weight: .bold))
+                .foregroundStyle(isCurrent ? Theme.cyan : Color.white)
+                .shadow(color: .black.opacity(0.5), radius: 2)
+        }
+        .frame(width: size, height: size)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if isCurrent {
+                player.togglePlay()
+            } else {
+                player.select(song, in: queue)
+                player.play(song, in: queue)
+            }
+        }
+        .help(showsPause ? "Pause" : "Play")
+    }
+}
+
 /// Click or drag anywhere on the bar to jump to that point.
 struct ScrubBar: View {
     var value: Double

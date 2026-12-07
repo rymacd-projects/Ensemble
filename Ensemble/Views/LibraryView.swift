@@ -644,21 +644,7 @@ struct SongRow: View {
     }
 
     private var artCell: some View {
-        ZStack {
-            ArtView(song: song, size: 40)
-            if hovering || isCurrent {
-                Color.black.opacity(0.45)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                    .frame(width: 40, height: 40)
-                Button {
-                    if isCurrent { player.togglePlay() } else { play() }
-                } label: {
-                    Image(systemName: isCurrent && player.isPlaying ? "pause.fill" : "play.fill")
-                        .foregroundStyle(.white)
-                }
-                .buttonStyle(.plain)
-            }
-        }
+        PlayableArt(song: song, queue: queue, size: 40)
         .contextMenu {
             Button("Choose Cover Art…") { chooseCover() }
             if song.hasArt {

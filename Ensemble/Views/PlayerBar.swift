@@ -11,7 +11,11 @@ struct PlayerBar: View {
         HStack(spacing: 20) {
             // Now playing
             HStack(spacing: 12) {
-                ArtView(song: song, size: 54, radius: 8)
+                if let song {
+                    PlayableArt(song: song, queue: [song], size: 54, radius: 8)
+                } else {
+                    ArtView(song: nil, size: 54, radius: 8)
+                }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(song?.displayName ?? "Nothing playing")
                         .font(.system(size: 14, weight: .semibold))

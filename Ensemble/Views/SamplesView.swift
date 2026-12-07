@@ -64,7 +64,7 @@ struct SamplesView: View {
                                 player.select(song, in: songs)
                             } label: {
                                 HStack(spacing: 10) {
-                                    ArtView(song: song, size: 36, radius: 5)
+                                    PlayableArt(song: song, queue: songs, size: 36, radius: 5)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(song.displayName)
                                             .font(.system(size: 13, weight: .semibold))
@@ -111,7 +111,7 @@ struct SamplesView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack(alignment: .bottom, spacing: 18) {
-                        ArtView(song: song, size: 120, radius: 12)
+                        PlayableArt(song: song, queue: library.songs, size: 120, radius: 12)
                         VStack(alignment: .leading, spacing: 6) {
                             Text("SAMPLE FINDER")
                                 .font(.system(size: 11, weight: .bold))

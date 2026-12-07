@@ -139,3 +139,8 @@ The keys are ignored while you're typing in a text box.
 ## Resizing the panes
 
 Drag the thin divider between the sidebar and the page, or between the song list and the details in Sample Finder and Master, to make either side wider or narrower. Drag the sidebar narrow and it shrinks to icons. Double-click a divider to snap it back. Music keeps playing while you resize, switch tabs or select other songs. The background updater also waits until the music stops before it installs an update and restarts Ensemble.
+
+
+## Cover art buttons
+
+Every cover square, on every tab (Your Music, playlists, Upload, Sample Finder, Master and the player bar), shows a play button that stays visible. Click it to play that song; it becomes a pause button while the song plays, and clicking it again pauses.

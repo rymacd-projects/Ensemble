@@ -160,7 +160,7 @@ struct UploadView: View {
                         HStack(spacing: 12) {
                             Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                                 .foregroundStyle(selected ? Theme.cyan : Theme.textSecondary)
-                            ArtView(song: song, size: 34, radius: 5)
+                            PlayableArt(song: song, queue: library.songs, size: 34, radius: 5)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(song.displayName)
                                     .font(.system(size: 13, weight: .semibold))
