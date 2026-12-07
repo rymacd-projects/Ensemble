@@ -31,6 +31,7 @@ This Linux workspace cannot compile Swift. After any change, push to GitHub and 
 - `.github/workflows/`: `build.yml` (every push), `release.yml` (tags `v*`)
 
 ## Things to remember
+- Sidebar tabs are reorderable by drag (`SidebarView.tabs`, order saved in AppStorage `tabOrder`; default has Upload last). Dropping a song on a tab still works; tab drags use a `tab:<key>` payload. Upload sites are listed A to Z via `Platform.sortedByName`. The library "Uploaded to" column shows names only (`Song.uploadNames`); `uploadSummary` keeps the "Uploaded to" wording for the Upload tab.
 - Library order: new songs and songs added to a playlist go to the top. Old libraries are migrated once (`orderVersion`). `Song` fields added later must be optional so old `library.json` files still decode.
 - Original name, BPM and time are read-only in the list; creative name and Notes (`userNotes`) are editable. `uploadSummary` is the automatic "Uploaded to" text.
 - The four upload sites have no public upload API. Uploads are semi-automatic: an in-app browser opens the upload form and supplies the file; the user presses Publish and "Mark uploaded". If an official API appears, add it behind `Platform`.
