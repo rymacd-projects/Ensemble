@@ -50,6 +50,20 @@ final class LibraryStore: ObservableObject {
         if !failed.isEmpty { message = "Couldn't import: " + failed.joined(separator: ", ") }
     }
 
+    /// Imports one file from the Bounce folder and returns the new song (at the top of the library).
+    func importBounced(_ url: URL) async -> Song? {
+        do {
+            let song = try await makeSong(from: url)
+            songs.insert(song, at: 0)
+            analyze(song.id)
+            scheduleSave()
+            return song
+        } catch {
+            message = "Couldn't import \(url.lastPathComponent) from the Bounce folder."
+            return nil
+        }
+    }
+
     /// Handles files dropped onto the app: images become `target`'s cover art, audio is imported.
     func handleDrop(_ urls: [URL], target: UUID?) async {
         let images = urls.filter { Self.imageExtensions.contains($0.pathExtension.lowercased()) }

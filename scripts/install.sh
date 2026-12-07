@@ -56,6 +56,9 @@ osascript -e 'tell application "Finder" to make new alias file to POSIX file "/A
 echo "==> Turning on automatic updates"
 bash scripts/enable-auto-update.sh || echo "(Couldn't turn on automatic updates. Ensemble is installed and works fine.)"
 
+echo "==> Setting up the Bounce folder for Ableton exports"
+bash scripts/enable-bounce.sh || echo "(Couldn't set up the Bounce folder. You can run scripts/enable-bounce.sh later.)"
+
 echo ""
 echo "Done! Ensemble is in your Applications folder and on your Desktop."
 echo "From now on, just double-click it. No Terminal needed."

@@ -7,6 +7,7 @@ struct EnsembleApp: App {
     @StateObject private var uploader = UploadService()
     @StateObject private var themes = ThemeStore.shared
     @StateObject private var columns = ColumnLayout()
+    @StateObject private var bounce = BounceWatcher()
 
     var body: some Scene {
         WindowGroup {
@@ -18,6 +19,7 @@ struct EnsembleApp: App {
                 .environmentObject(columns)
                 .frame(minWidth: 900, minHeight: 600)
                 .preferredColorScheme(.dark)
+                .onAppear { bounce.start(library: library, player: player) }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                     library.saveNow()
                 }
@@ -27,6 +29,8 @@ struct EnsembleApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("Import Music…") { library.showImporter = true }
                     .keyboardShortcut("o")
+                Button("Show Bounce Folder (Ableton Exports)") { BounceWatcher.showInFinder() }
+                    .keyboardShortcut("b", modifiers: [.command, .shift])
             }
             CommandMenu("Theme") {
                 Picker("Theme", selection: $themes.selectedID) {

@@ -18,6 +18,16 @@ mkdir "$LOCK" 2>/dev/null || exit 0
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 
 cd "$REPO" || exit 0
+
+# One-time setup of the Ableton Bounce folder and its background job (re-run if the job changes).
+BOUNCE_VERSION=1
+if [ "$(cat "$STATE/bounce_setup" 2>/dev/null || true)" != "$BOUNCE_VERSION" ] && [ -f scripts/enable-bounce.sh ]; then
+  if bash scripts/enable-bounce.sh >>"$LOG" 2>&1; then
+    echo "$BOUNCE_VERSION" > "$STATE/bounce_setup"
+    log "Bounce folder set up."
+  fi
+fi
+
 git fetch --quiet origin main 2>>"$LOG" || exit 0
 REMOTE="$(git rev-parse origin/main)"
 INSTALLED="$(cat "$STATE/installed_sha" 2>/dev/null || true)"

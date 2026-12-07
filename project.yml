@@ -31,6 +31,8 @@ targets:
         com.apple.security.app-sandbox: true
         com.apple.security.files.user-selected.read-write: true
         com.apple.security.network.client: true
+        # Read and write ~/Music, for the Bounce folder that Ableton exports into.
+        com.apple.security.assets.music.read-write: true
     info:
       path: Ensemble/Info.plist
       properties:

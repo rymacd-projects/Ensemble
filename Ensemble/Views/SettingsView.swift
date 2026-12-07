@@ -4,6 +4,7 @@ import AppKit
 struct SettingsView: View {
     @State private var apiKey = Keychain.get(NameGenerator.keyAccount) ?? ""
     @ObservedObject private var themes = ThemeStore.shared
+    @AppStorage(BounceWatcher.autoplayKey) private var bounceAutoplay = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -49,6 +50,17 @@ struct SettingsView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 6) {
+                Text("Bounce from Ableton").font(.headline)
+                Text("Export from Ableton into Music › Ensemble › Bounce. Ensemble adds the song to the top of your library within a few seconds, even if it was closed.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.textSecondary)
+                Toggle("Play new bounces right away", isOn: $bounceAutoplay)
+                Button("Show Bounce folder in Finder") { BounceWatcher.showInFinder() }
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 6) {
                 Text("Your library").font(.headline)
                 Button("Show Ensemble's data folder in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([Paths.base])
@@ -57,7 +69,7 @@ struct SettingsView: View {
             Spacer()
         }
         .padding(24)
-        .frame(width: 480, height: 440)
+        .frame(width: 480, height: 580)
         .background(Theme.background)
     }
 }
