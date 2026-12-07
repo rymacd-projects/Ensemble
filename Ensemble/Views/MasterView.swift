@@ -244,7 +244,7 @@ struct MasterView: View {
                             .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(Theme.cyan)
                         Text(title)
-                            .font(.system(size: 30, weight: .heavy, design: .rounded))
+                            .font(.system(size: 30, weight: .heavy))
                             .lineLimit(2)
                         Text(subtitle)
                             .font(.system(size: 12))
@@ -322,7 +322,7 @@ struct MasterView: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(String(format: "%.1f", stars))
-                    .font(.system(size: 54, weight: .heavy, design: .rounded).monospacedDigit())
+                    .font(.system(size: 54, weight: .heavy).monospacedDigit())
                     .foregroundStyle(color)
                 Text("/ 5")
                     .font(.system(size: 20, weight: .semibold))
@@ -374,7 +374,7 @@ struct MasterView: View {
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text(String(format: "%.1f", stars))
-                                .font(.system(size: 44, weight: .heavy, design: .rounded).monospacedDigit())
+                                .font(.system(size: 44, weight: .heavy).monospacedDigit())
                                 .foregroundStyle(color)
                             Text("/ 5").font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(Theme.textSecondary)

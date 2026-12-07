@@ -9,6 +9,8 @@ struct EnsembleApp: App {
     @StateObject private var columns = ColumnLayout()
     @StateObject private var bounce = BounceWatcher()
     @StateObject private var master = MasterStore()
+    @StateObject private var artwork = ArtworkStore()
+    @StateObject private var canvasStore = CanvasStore()
 
     var body: some Scene {
         WindowGroup {
@@ -19,6 +21,8 @@ struct EnsembleApp: App {
                 .environmentObject(themes)
                 .environmentObject(columns)
                 .environmentObject(master)
+                .environmentObject(artwork)
+                .environmentObject(canvasStore)
                 .frame(minWidth: 900, minHeight: 600)
                 .preferredColorScheme(.dark)
                 .onAppear { bounce.start(library: library, player: player) }

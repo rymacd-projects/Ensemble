@@ -227,6 +227,8 @@ struct PaneDivider: View {
     var defaultWidth: Double
     /// Dragging narrower than this snaps the pane to `minWidth` (used to collapse the sidebar to icons).
     var collapseBelow: Double? = nil
+    /// Set for a pane on the right: dragging left makes it wider.
+    var invert = false
 
     @State private var startWidth: Double?
     @State private var hovering = false
@@ -255,7 +257,7 @@ struct PaneDivider: View {
                 DragGesture(minimumDistance: 0, coordinateSpace: .global)
                     .onChanged { drag in
                         if startWidth == nil { startWidth = width }
-                        var proposed = (startWidth ?? width) + drag.translation.width
+                        var proposed = (startWidth ?? width) + (invert ? -drag.translation.width : drag.translation.width)
                         if let collapseBelow, proposed < collapseBelow { proposed = minWidth }
                         width = min(max(proposed, minWidth), maxWidth)
                     }

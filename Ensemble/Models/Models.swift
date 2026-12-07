@@ -11,6 +11,8 @@ enum Paths {
     }()
     static let audio = folder("Audio")
     static let art = folder("Art")
+    static let artwork = folder("Artwork")
+    static let canvas = folder("Canvas")
     static let library = base.appendingPathComponent("library.json")
 
     private static func folder(_ name: String) -> URL {

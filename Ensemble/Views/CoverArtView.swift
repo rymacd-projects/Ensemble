@@ -1,0 +1,283 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The Cover Art tab: a gallery of artwork, every picture converted to 3000x3000 and ready to upload,
+/// plus an inspector to name it and assign it to a song.
+struct CoverArtView: View {
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var artwork: ArtworkStore
+
+    @State private var selectedID: UUID?
+    @State private var dropTargeted = false
+    @State private var focusSongID: UUID?
+    @State private var songSearch = ""
+    @AppStorage("coverInspectorWidth") private var inspectorWidth = 330.0
+
+    private var selected: ArtworkItem? { artwork.item(selectedID) }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            gallery
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            PaneDivider(width: Binding(get: { inspectorWidth }, set: { inspectorWidth = $0 }),
+                        minWidth: 240, maxWidth: 520, defaultWidth: 330,
+                        invert: true)
+            inspector
+                .frame(width: inspectorWidth)
+                .background(Theme.sidebar.opacity(0.6))
+        }
+        .background(
+            LinearGradient(colors: [Theme.blue.opacity(0.20), Theme.background],
+                           startPoint: .top, endPoint: .init(x: 0.5, y: 0.35))
+                .ignoresSafeArea()
+        )
+        .overlay {
+            if dropTargeted {
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(Theme.cyan, style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
+                    .background(Theme.cyan.opacity(0.06))
+                    .padding(10)
+                    .allowsHitTesting(false)
+                    .overlay {
+                        Text("Drop photos to add them as 3000×3000 cover art")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(Theme.cyan)
+                    }
+            }
+        }
+        .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+            DropLoader.fileURLs(from: providers) { urls in
+                Task { await artwork.add(urls) }
+            }
+            return true
+        }
+        .onReceive(library.$artSongID) { id in
+            guard let id else { return }
+            focusSongID = id
+            library.artSongID = nil
+        }
+        .alert("Cover Art", isPresented: Binding(get: { artwork.message != nil },
+                                                  set: { if !$0 { artwork.message = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(artwork.message ?? "")
+        }
+    }
+
+    // MARK: - Gallery
+
+    private var gallery: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 14) {
+                Spacer().frame(height: 22)
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("ARTWORK")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Theme.cyan)
+                        Text("Cover Art")
+                            .font(.system(size: 34, weight: .heavy))
+                        Text("\(artwork.items.count) picture\(artwork.items.count == 1 ? "" : "s") · every photo is converted to 3000 × 3000")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    Spacer()
+                    Button {
+                        chooseImages()
+                    } label: { Label("Add Photos", systemImage: "plus") }
+                        .buttonStyle(PrimaryButtonStyle())
+                }
+                if let focus = library.song(focusSongID) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.down.circle.fill").foregroundStyle(Theme.cyan)
+                        Text("Choosing art for \"\(focus.displayName)\". Double-click a picture to use it.")
+                            .font(.system(size: 12))
+                        Spacer()
+                        Button("Done") { focusSongID = nil }.buttonStyle(GhostButtonStyle())
+                    }
+                    .padding(10)
+                    .glassPanel(radius: 10)
+                }
+            }
+            .padding(.horizontal, 28)
+            .padding(.bottom, 16)
+
+            if artwork.items.isEmpty {
+                VStack(spacing: 14) {
+                    Spacer()
+                    Image(systemName: "photo.on.rectangle")
+                        .font(.system(size: 54))
+                        .foregroundStyle(Theme.gradient)
+                    Text("Drop photos here")
+                        .font(.title3.weight(.semibold))
+                    Text("JPEG, PNG, HEIC, TIFF, GIF, BMP, WebP and camera RAW all work. Videos don't.\nEach one is saved as a 3000 × 3000 JPEG, ready to upload.")
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(Theme.textSecondary)
+                    Button("Add Photos") { chooseImages() }.buttonStyle(PrimaryButtonStyle())
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity)
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 16)], spacing: 18) {
+                        ForEach(artwork.items) { item in
+                            tile(item)
+                        }
+                    }
+                    .padding(.horizontal, 28)
+                    .padding(.bottom, 28)
+                }
+            }
+        }
+    }
+
+    private func tile(_ item: ArtworkItem) -> some View {
+        let isSelected = selectedID == item.id
+        let assigned = library.song(item.songID)
+        return VStack(alignment: .leading, spacing: 6) {
+            ZStack(alignment: .topTrailing) {
+                Group {
+                    if let image = NSImage(contentsOf: item.thumbURL) {
+                        Image(nsImage: image).resizable().scaledToFill()
+                    } else {
+                        Theme.panel
+                    }
+                }
+                .aspectRatio(1, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(isSelected ? Theme.cyan : Theme.hairline, lineWidth: isSelected ? 2.5 : 1))
+                if assigned != nil {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(Theme.cyan)
+                        .background(Circle().fill(Color.black))
+                        .padding(8)
+                }
+            }
+            Text(item.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+            Text(assigned?.displayName ?? "Not assigned")
+                .font(.system(size: 11))
+                .foregroundStyle(assigned == nil ? Theme.textSecondary : Theme.cyan)
+                .lineLimit(1)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) {
+            if let focus = library.song(focusSongID) {
+                artwork.assign(item.id, to: focus, library: library)
+            }
+            selectedID = item.id
+        }
+        .onTapGesture { selectedID = item.id }
+        .contextMenu {
+            Button("Export 3000×3000…") { artwork.export(item.id) }
+            if item.songID != nil { Button("Remove from Song") { artwork.unassign(item.id) } }
+            Divider()
+            Button("Delete", role: .destructive) {
+                if selectedID == item.id { selectedID = nil }
+                artwork.delete(item.id)
+            }
+        }
+    }
+
+    private func chooseImages() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = true
+        panel.message = "Choose photos. Each is converted to 3000 × 3000."
+        panel.begin { response in
+            guard response == .OK else { return }
+            let urls = panel.urls
+            Task { @MainActor in await artwork.add(urls) }
+        }
+    }
+
+    // MARK: - Inspector
+
+    @ViewBuilder
+    private var inspector: some View {
+        if let item = selected {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Spacer().frame(height: 22)
+                    if let image = NSImage(contentsOf: item.thumbURL) {
+                        Image(nsImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.hairline))
+                    }
+                    EditableCell(placeholder: "Name", value: item.name) { artwork.rename(item.id, to: $0) }
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 16, weight: .semibold))
+                    Text("3000 × 3000 · JPEG · ready to upload")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.textSecondary)
+                    HStack {
+                        Button { artwork.export(item.id) } label: { Label("Export", systemImage: "square.and.arrow.down") }
+                            .buttonStyle(GhostButtonStyle())
+                        Button(role: .destructive) {
+                            selectedID = nil
+                            artwork.delete(item.id)
+                        } label: { Label("Delete", systemImage: "trash") }
+                            .buttonStyle(GhostButtonStyle())
+                    }
+                    Divider()
+                    Text("USE AS COVER FOR")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Theme.textSecondary)
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(Theme.textSecondary)
+                        TextField("Search songs", text: $songSearch).textFieldStyle(.plain)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .glassPanel(radius: 18)
+                    LazyVStack(spacing: 0) {
+                        ForEach(filteredSongs) { song in
+                            Button {
+                                artwork.assign(item.id, to: song, library: library)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    ArtView(song: song, size: 34, radius: 5)
+                                    Text(song.displayName)
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    if item.songID == song.id {
+                                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.cyan)
+                                    }
+                                }
+                                .padding(.vertical, 5)
+                                .padding(.horizontal, 6)
+                                .background(song.id == focusSongID ? Theme.blue.opacity(0.28) : .clear)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 24)
+            }
+        } else {
+            VStack(spacing: 10) {
+                Image(systemName: "photo").font(.system(size: 40)).foregroundStyle(Theme.textSecondary)
+                Text("Select a picture").font(.system(size: 14, weight: .semibold))
+                Text("Click one to rename it and give it to a song.")
+                    .font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var filteredSongs: [Song] {
+        guard !songSearch.isEmpty else { return library.songs }
+        return library.songs.filter {
+            $0.displayName.localizedCaseInsensitiveContains(songSearch) ||
+            $0.originalName.localizedCaseInsensitiveContains(songSearch)
+        }
+    }
+}

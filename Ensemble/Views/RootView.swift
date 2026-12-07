@@ -7,6 +7,8 @@ enum Destination: Hashable {
     case upload
     case samples
     case master
+    case coverArt
+    case canvas
 }
 
 struct RootView: View {
@@ -68,6 +70,10 @@ struct RootView: View {
             SamplesView()
         case .master:
             MasterView()
+        case .coverArt:
+            CoverArtView()
+        case .canvas:
+            CanvasView()
         }
     }
 }
@@ -107,6 +113,8 @@ struct SidebarView: View {
 
             VStack(spacing: 6) {
                 navRow("Your Music", icon: "", glyph: "\u{1D11E}", target: .library)   // treble clef
+                navRow("Cover Art", icon: "photo.on.rectangle", target: .coverArt)
+                navRow("Canvas", icon: "film", target: .canvas)
                 navRow("Upload", icon: "arrow.right", bold: true, target: .upload)
                 navRow("Sample Finder", icon: "ear", target: .samples)
                 navRow("Master", icon: "star.fill", target: .master)
@@ -178,25 +186,24 @@ struct SidebarView: View {
         let selected = destination == target
         return Button { destination = target } label: {
             HStack(spacing: 12) {
-                // A solid tile with a bold icon: the selected tab fills with the theme gradient.
+                // A crisp, flat tile with a sharp icon. The selected tab is filled with the theme color.
                 ZStack {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(Theme.blue.opacity(0.35))
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(Theme.gradient)
-                        .opacity(selected ? 1 : 0)
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(selected ? Theme.blue : Theme.blue.opacity(0.18))
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(selected ? Theme.cyan.opacity(0.9) : Theme.cyan.opacity(0.25), lineWidth: 1)
                     Group {
                         if let glyph {
-                            Text(glyph).font(.system(size: 28, weight: .bold))
+                            Text(glyph).font(.system(size: 36, weight: .regular))
+                                .offset(y: 1)
                         } else {
                             Image(systemName: icon)
-                                .font(.system(size: 21, weight: .heavy))
+                                .font(.system(size: 20, weight: bold ? .black : .semibold))
                         }
                     }
-                    .foregroundStyle(selected ? Color.black.opacity(0.85) : Theme.cyan)
+                    .foregroundStyle(selected ? Color.white : Theme.cyan)
                 }
-                .frame(width: 42, height: 42)
-                .shadow(color: selected ? Theme.cyan.opacity(0.45) : .clear, radius: 8)
+                .frame(width: 44, height: 44)
                 if !compact {
                     Text(title)
                         .font(.system(size: 15, weight: selected ? .bold : .semibold))
@@ -227,6 +234,8 @@ struct SidebarView: View {
                     case .upload: library.uploadQueue.insert(songID)
                     case .samples: library.sampleSongID = songID
                     case .master: library.masterSongID = songID
+                    case .coverArt: library.artSongID = songID
+                    case .canvas: library.canvasSongID = songID
                     default: break
                     }
                     destination = target

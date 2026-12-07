@@ -36,7 +36,7 @@ struct UploadView: View {
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Theme.cyan)
                 Text("Upload")
-                    .font(.system(size: 34, weight: .heavy, design: .rounded))
+                    .font(.system(size: 34, weight: .heavy))
                 Text("Link your accounts once, pick songs, then choose where to post them.")
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.textSecondary)

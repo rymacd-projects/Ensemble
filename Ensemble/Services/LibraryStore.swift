@@ -14,6 +14,8 @@ final class LibraryStore: ObservableObject {
     @Published var uploadQueue: Set<UUID> = []
     @Published var sampleSongID: UUID?
     @Published var masterSongID: UUID?
+    @Published var artSongID: UUID?
+    @Published var canvasSongID: UUID?
 
     static let audioExtensions: Set<String> = ["mp3", "m4a", "aac", "wav", "aif", "aiff", "flac", "caf", "alac", "mp4"]
     static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "heic", "tiff", "tif", "gif", "bmp", "webp"]

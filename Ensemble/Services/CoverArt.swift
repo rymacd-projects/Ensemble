@@ -12,9 +12,32 @@ enum CoverArt {
         var errorDescription: String? { "That image couldn't be read." }
     }
 
+    /// Reads a picture of any type the Mac understands (JPEG, PNG, HEIC, TIFF, GIF, BMP, WebP, camera RAW…),
+    /// turned the right way up using its camera orientation.
     static func image(from url: URL) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        if let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let w = props[kCGImagePropertyPixelWidth] as? Int,
+           let h = props[kCGImagePropertyPixelHeight] as? Int {
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: max(w, h, 1)
+            ]
+            if let oriented = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
+                return oriented
+            }
+        }
         return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
+
+    /// Turns any picture into a 3000x3000 JPEG (plus a small thumbnail) for the Cover Art tab.
+    static func makeArtwork(from url: URL, full: URL, thumb: URL) throws {
+        guard let image = image(from: url), let big = square(image, side: side) else { throw ArtError.unreadable }
+        try write(big, to: full, quality: 0.95)
+        if let small = square(image, side: 400) {
+            try write(small, to: thumb, quality: 0.85)
+        }
     }
 
     /// Crops to a centered square, scales to 3000x3000 and saves the cover and a small thumbnail.

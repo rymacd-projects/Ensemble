@@ -174,7 +174,7 @@ struct LibraryView: View {
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Theme.cyan)
                     Text(playlist?.name ?? "Your Music")
-                        .font(.system(size: 34, weight: .heavy, design: .rounded))
+                        .font(.system(size: 34, weight: .heavy))
                         .lineLimit(1)
                     let total = songs.reduce(0) { $0 + $1.duration }
                     Text("\(songs.count) song\(songs.count == 1 ? "" : "s") · \(durationText(total))")
