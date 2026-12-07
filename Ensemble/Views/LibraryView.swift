@@ -441,8 +441,8 @@ struct ResizeHandle: View {
 
     var body: some View {
         Rectangle()
-            .fill(hovering ? Theme.cyan : Theme.hairline)
-            .frame(width: 2, height: 16)
+            .fill(hovering ? Theme.cyan : Color.white.opacity(0.35))
+            .frame(width: hovering ? 3 : 2, height: 18)
             // A generous grab area: 24 points wide and 30 tall, reaching a little into the gap
             // between columns so it's easy to catch with a trackpad.
             .frame(width: 24, height: 30)

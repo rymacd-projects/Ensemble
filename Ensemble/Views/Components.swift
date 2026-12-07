@@ -233,12 +233,17 @@ struct PaneDivider: View {
 
     var body: some View {
         let active = hovering || startWidth != nil
-        Rectangle()
-            .fill(active ? Theme.cyan.opacity(0.7) : Theme.hairline)
-            .frame(width: active ? 2 : 1)
-            .frame(width: 20)
-            .padding(.horizontal, -9.5)
-            .contentShape(Rectangle())
+        ZStack {
+            Rectangle().fill(active ? Theme.cyan.opacity(0.85) : Theme.hairline)
+                .frame(width: active ? 3 : 1)
+            // A visible grip so the divider is easy to spot and grab.
+            Capsule()
+                .fill(active ? Theme.cyan : Color.white.opacity(0.30))
+                .frame(width: 5, height: active ? 48 : 36)
+        }
+        .frame(width: 16)
+        .frame(maxHeight: .infinity)
+        .contentShape(Rectangle())
             .onHover { inside in
                 if inside && !hovering {
                     NSCursor.resizeLeftRight.push()
