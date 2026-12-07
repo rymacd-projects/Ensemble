@@ -194,7 +194,7 @@ struct SidebarView: View {
                             .offset(y: -4)
                     } else if icon == "custom.vinyl" {
                         VinylIcon()
-                            .frame(width: 30, height: 30)
+                            .frame(width: 32, height: 32)
                     } else {
                         Image(systemName: icon)
                             .font(.system(size: 23, weight: bold ? .black : .semibold))
@@ -305,15 +305,39 @@ struct SidebarView: View {
 }
 
 
-/// A vinyl record: the outer edge, grooves, the center label and the spindle hole.
+/// A solid vinyl record: a full disc with a label, a spindle dot and two sets of groove highlights
+/// (upper right and lower left). It's drawn in whatever color the tab uses, so it follows the theme.
 struct VinylIcon: View {
     var body: some View {
-        ZStack {
-            Circle().stroke(lineWidth: 3)                       // edge
-            Circle().stroke(lineWidth: 1.4).scaleEffect(0.78)   // grooves
-            Circle().stroke(lineWidth: 1.4).scaleEffect(0.60)
-            Circle().stroke(lineWidth: 3).scaleEffect(0.34)     // label
-            Circle().frame(width: 4, height: 4)                 // spindle hole
+        GeometryReader { geo in
+            let size = min(geo.size.width, geo.size.height)
+            let r = size / 2
+            ZStack {
+                Circle().fill()
+                // Groove highlights are cut out of the disc so the tab shows through.
+                Path { path in
+                    let center = CGPoint(x: r, y: r)
+                    for angle in [-45.0, 135.0] {
+                        for i in 0..<5 {
+                            let radius = r * (0.60 + 0.083 * CGFloat(i))
+                            let half = 13.0 + 4.5 * Double(i)
+                            path.addArc(center: center, radius: radius,
+                                        startAngle: .degrees(angle - half), endAngle: .degrees(angle + half),
+                                        clockwise: false)
+                        }
+                    }
+                }
+                .stroke(style: StrokeStyle(lineWidth: max(1, size * 0.05), lineCap: .round))
+                .frame(width: size, height: size)
+                .blendMode(.destinationOut)
+                // Label
+                Circle().frame(width: size * 0.36, height: size * 0.36)
+                    .blendMode(.destinationOut)
+                // Spindle
+                Circle().frame(width: size * 0.07, height: size * 0.07)
+            }
+            .compositingGroup()
+            .frame(width: size, height: size)
         }
     }
 }
