@@ -135,7 +135,7 @@ enum SpectrumAnalyzer {
     }
 
     /// In-place radix-2 FFT.
-    private static func fft(_ re: UnsafeMutablePointer<Float>, _ im: UnsafeMutablePointer<Float>,
+    static func fft(_ re: UnsafeMutablePointer<Float>, _ im: UnsafeMutablePointer<Float>,
                             n: Int, cosT: [Float], sinT: [Float], reversed: [Int]) {
         for i in 0..<n {
             let j = reversed[i]

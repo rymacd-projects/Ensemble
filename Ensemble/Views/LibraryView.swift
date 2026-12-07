@@ -13,6 +13,7 @@ struct LibraryView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerService
     @EnvironmentObject private var layout: ColumnLayout
+    @EnvironmentObject private var master: MasterStore
 
     /// Id of the column the list is sorted by. nil means your own order (newest on top).
     @State private var sortColumn: String?
@@ -116,6 +117,7 @@ struct LibraryView: View {
                 if let song = songToDelete {
                     player.stopIfNeeded(removed: [song.id])
                     library.delete([song.id])
+                    master.forget([song.id])
                 }
                 songToDelete = nil
             }
@@ -315,7 +317,13 @@ struct LibraryView: View {
         }
         .onTapGesture {
             if sortColumn == spec.id {
-                ascending.toggle()
+                // 1st click: ascending, 2nd: descending, 3rd: back to your own order.
+                if ascending {
+                    ascending = false
+                } else {
+                    sortColumn = nil
+                    ascending = true
+                }
             } else {
                 sortColumn = spec.id
                 ascending = true
@@ -337,7 +345,7 @@ struct LibraryView: View {
             Divider()
             Button("Reset Column Layout") { layout.reset() }
         }
-        .help("Click to sort. Drag to move. Drag the right edge to resize, double-click it to fit.")
+        .help("Click to sort (again for descending, a third time for your own order). Drag to move. Drag the right edge to resize, double-click it to fit.")
         .alert("Delete this column?", isPresented: Binding(get: { columnToDelete?.id == spec.id },
                                                             set: { if !$0 { columnToDelete = nil } })) {
             Button("Delete", role: .destructive) {

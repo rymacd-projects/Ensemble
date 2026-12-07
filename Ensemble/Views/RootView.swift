@@ -6,6 +6,7 @@ enum Destination: Hashable {
     case playlist(UUID)
     case upload
     case samples
+    case master
 }
 
 struct RootView: View {
@@ -60,6 +61,8 @@ struct RootView: View {
             UploadView()
         case .samples:
             SamplesView()
+        case .master:
+            MasterView()
         }
     }
 }
@@ -99,6 +102,7 @@ struct SidebarView: View {
                 navRow("Your Music", icon: "music.note.house.fill", target: .library)
                 navRow("Upload", icon: "arrow.up.forward.app.fill", target: .upload)
                 navRow("Sample Finder", icon: "waveform.badge.magnifyingglass", target: .samples)
+                navRow("Master", icon: "star.leadinghalf.filled", target: .master)
             }
             .padding(.horizontal, 10)
 
@@ -197,6 +201,7 @@ struct SidebarView: View {
                     switch target {
                     case .upload: library.uploadQueue.insert(songID)
                     case .samples: library.sampleSongID = songID
+                    case .master: library.masterSongID = songID
                     default: break
                     }
                     destination = target

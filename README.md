@@ -49,7 +49,7 @@ cd ~/Documents/Ensemble && bash scripts/update.sh
 - **Rearrange columns:** drag a column heading left or right. **Resize:** drag the edge between headings; **double-click the edge** to fit the column to its longest text, like a spreadsheet. Right-click a heading for more (Fit, Reset Column Layout).
 - **Add your own column:** press the **+** at the right end of the headings, name it anything, then type a value for each song. Right-click your column's heading to rename or delete it.
 - **Resizable window:** make the window small and the sidebar shrinks to icons; the list scrolls sideways if the columns are wider than the window. Make it large for more room.
-- **Click a column heading** to sort ascending, and again for descending. Click the arrows icon at the top-left of the list to return to your own order (newest on top).
+- **Click a column heading** to sort ascending, click again for descending, and a third time to go back to your own order (newest on top). The arrows icon at the top-left also returns to your own order.
 - **Double-click** a row to play it. Hover over the artwork for a play button.
 - **Rearrange:** drag a song up or down the list (grab it anywhere except the two text fields). A blue line shows where it will land, and the empty strip under the last song sends it to the bottom. Right-click and choose **Move** for to top / up / down / to bottom. Drag a song onto a playlist in the sidebar to add it. Reordering is off while the list is sorted or searched.
 - **Playlists:** press **+** in the sidebar. Right-click a playlist to rename or delete it.
@@ -111,3 +111,10 @@ git tag v1.0.1 && git push origin v1.0.1
 ```
 
 Apps downloaded from a Release aren't notarized, so macOS asks you to right-click the app and choose **Open** the first time. Building from source with `install.sh` avoids that.
+
+
+## Master tab (mix and master score)
+
+Open **Master** in the sidebar, then drop a song onto the window (a file from Finder, or a song from Your Music) or pick one from the list. Ensemble listens to the whole song and shows a graph of the mix (frequency balance and loudness through the song), plus a score out of 10 for the mix, the master and overall. The ten stars change from red to green as the score rises. A score of 8 or more with a solid mix and master says **Ready to upload**; a weak mix or master always scores below 5.
+
+The score compares the song with typical numbers for finished, released music (streaming loudness targets, peak ceiling, tonal balance, stereo and bass rules). Those numbers are built into the app, so it's a guide, not a verdict. A separate "compared with your library" section compares the song with the other songs in Ensemble only.

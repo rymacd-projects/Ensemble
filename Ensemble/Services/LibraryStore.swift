@@ -13,6 +13,7 @@ final class LibraryStore: ObservableObject {
     /// Songs dropped onto the Upload tab / Sample Finder tab, picked up by those screens.
     @Published var uploadQueue: Set<UUID> = []
     @Published var sampleSongID: UUID?
+    @Published var masterSongID: UUID?
 
     static let audioExtensions: Set<String> = ["mp3", "m4a", "aac", "wav", "aif", "aiff", "flac", "caf", "alac", "mp4"]
     static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "heic", "tiff", "tif", "gif", "bmp", "webp"]
