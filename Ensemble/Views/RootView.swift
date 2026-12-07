@@ -106,10 +106,10 @@ struct SidebarView: View {
             .padding(.bottom, 22)
 
             VStack(spacing: 4) {
-                navRow("Your Music", icon: "music.note.house.fill", target: .library)
-                navRow("Upload", icon: "arrow.up.forward.app.fill", target: .upload)
-                navRow("Sample Finder", icon: "waveform.badge.magnifyingglass", target: .samples)
-                navRow("Master", icon: "star.leadinghalf.filled", target: .master)
+                navRow("Your Music", icon: "", glyph: "\u{1D11E}", target: .library)   // treble clef
+                navRow("Upload", icon: "arrow.right", bold: true, target: .upload)
+                navRow("Sample Finder", icon: "ear", target: .samples)
+                navRow("Master", icon: "star.fill", target: .master)
             }
             .padding(.horizontal, 10)
 
@@ -173,13 +173,21 @@ struct SidebarView: View {
         }
     }
 
-    private func navRow(_ title: String, icon: String, target: Destination) -> some View {
+    private func navRow(_ title: String, icon: String, glyph: String? = nil, bold: Bool = false,
+                        target: Destination) -> some View {
         let selected = destination == target
         return Button { destination = target } label: {
             HStack(spacing: 12) {
-                Image(systemName: icon)
-                    .frame(width: 22)
-                    .foregroundStyle(selected ? Theme.cyan : Theme.textSecondary)
+                Group {
+                    if let glyph {
+                        Text(glyph).font(.system(size: 22))
+                    } else {
+                        Image(systemName: icon)
+                            .font(.system(size: 15, weight: bold ? .heavy : .regular))
+                    }
+                }
+                .frame(width: 22)
+                .foregroundStyle(selected ? Theme.cyan : Theme.textSecondary)
                 if !compact {
                     Text(title)
                         .font(.system(size: 14, weight: selected ? .semibold : .medium))

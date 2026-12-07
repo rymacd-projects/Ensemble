@@ -236,10 +236,6 @@ struct PaneDivider: View {
         ZStack {
             Rectangle().fill(active ? Theme.cyan.opacity(0.85) : Theme.hairline)
                 .frame(width: active ? 3 : 1)
-            // A visible grip so the divider is easy to spot and grab.
-            Capsule()
-                .fill(active ? Theme.cyan : Color.white.opacity(0.30))
-                .frame(width: 5, height: active ? 48 : 36)
         }
         .frame(width: 16)
         .frame(maxHeight: .infinity)
