@@ -120,3 +120,17 @@ Open **Master** in the sidebar. Drop a song onto the window (a file from Finder,
 **Live:** play a song and open the Master tab (or keep it open as the music changes). It jumps to the song that's playing and shows a live rating for what you're hearing right now (the last 10 seconds), a moving line on the loudness graph, and a bright "playing now" line on the frequency graph.
 
 The rating compares the song with typical numbers for finished, released music (streaming loudness targets, peak ceiling, tonal balance, stereo and bass rules). Those numbers are built into the app, so it's a guide, not a verdict. A separate "compared with your library" section compares the song with the other songs in Ensemble only.
+
+
+## Playing songs and keyboard shortcuts
+
+Double-click a song to play it, in Your Music, playlists, Upload, Sample Finder and Master. Click a song once to select it, then:
+
+- **Space**: pause or resume (or play the selected song if nothing has played yet)
+- **Enter**: play the selected song from the start
+- **Up / Down arrows**: move the selection
+- **Left / Right arrows**: jump 5 seconds back or forward
+- **Cmd + Left / Right**: previous or next song
+- **Cmd + Up / Down**: volume
+
+The keys are ignored while you're typing in a text box.

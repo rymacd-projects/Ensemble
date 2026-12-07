@@ -29,6 +29,10 @@ struct MasterView: View {
                 followPlayingSong()
             }
             .onChange(of: player.currentID) { _, _ in followPlayingSong() }
+            .onChange(of: player.selectedSongID) { _, id in
+                // Up/Down arrows move the highlight; follow it.
+                if let id, id != master.selectedID, let song = library.song(id) { master.select(song) }
+            }
     }
 
     private var mainBody: some View {
@@ -128,7 +132,10 @@ struct MasterView: View {
                             .padding(16)
                     }
                     ForEach(songs) { song in
-                        Button { master.select(song) } label: {
+                        Button {
+                            master.select(song)
+                            player.select(song, in: songs)
+                        } label: {
                             HStack(spacing: 10) {
                                 ArtView(song: song, size: 36, radius: 5)
                                 VStack(alignment: .leading, spacing: 2) {
@@ -156,6 +163,10 @@ struct MasterView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        // Double-click plays the song; the score then follows it live.
+                        .simultaneousGesture(TapGesture(count: 2).onEnded {
+                            player.play(song, in: songs)
+                        })
                     }
                 }
             }

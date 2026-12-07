@@ -4,6 +4,7 @@ import WebKit
 struct UploadView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var uploader: UploadService
+    @EnvironmentObject private var player: PlayerService
 
     @State private var selectedSongs = Set<UUID>()
     @State private var selectedPlatforms = Set<Platform>()
@@ -154,6 +155,7 @@ struct UploadView: View {
                     let selected = selectedSongs.contains(song.id)
                     Button {
                         if selected { selectedSongs.remove(song.id) } else { selectedSongs.insert(song.id) }
+                        player.select(song, in: library.songs)
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: selected ? "checkmark.circle.fill" : "circle")
@@ -176,9 +178,18 @@ struct UploadView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .background(selected ? Theme.blue.opacity(0.22) : .clear)
+                        .overlay(alignment: .leading) {
+                            if player.selectedSongID == song.id {
+                                Rectangle().fill(Theme.cyan).frame(width: 3)
+                            }
+                        }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    // Double-click plays the song.
+                    .simultaneousGesture(TapGesture(count: 2).onEnded {
+                        player.play(song, in: library.songs)
+                    })
                 }
             }
         }

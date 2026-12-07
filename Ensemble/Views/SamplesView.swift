@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SamplesView: View {
     @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var player: PlayerService
     @StateObject private var finder = SampleFinder()
     @State private var selectedID: UUID?
     @State private var search = ""
@@ -22,6 +23,13 @@ struct SamplesView: View {
                 guard let id else { return }
                 selectedID = id
                 library.sampleSongID = nil
+            }
+            .onChange(of: player.selectedSongID) { _, id in
+                // Up/Down arrows move the highlight; follow it.
+                if let id, id != selectedID, library.song(id) != nil {
+                    selectedID = id
+                    finder.reset()
+                }
             }
     }
 
@@ -52,6 +60,7 @@ struct SamplesView: View {
                             Button {
                                 selectedID = song.id
                                 finder.reset()
+                                player.select(song, in: songs)
                             } label: {
                                 HStack(spacing: 10) {
                                     ArtView(song: song, size: 36, radius: 5)
@@ -72,6 +81,10 @@ struct SamplesView: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            // Double-click plays the song.
+                            .simultaneousGesture(TapGesture(count: 2).onEnded {
+                                player.play(song, in: songs)
+                            })
                         }
                     }
                 }

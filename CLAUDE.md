@@ -11,6 +11,7 @@ This Linux workspace cannot compile Swift. After any change, push to GitHub and 
 - `Ensemble/Models/ColumnLayout.swift`: `ColumnSpec` + `ColumnLayout` (column order, widths, user-added `custom:<uuid>` columns; saved in UserDefaults key `columnLayout.v1`). `Song.columnText(id)` is the single source of text per column; custom values live in optional `Song.customValues`. LibraryView headers: drag to reorder, `ResizeHandle` drag to resize / double-click to fit. Window min is 900x600; RootView uses a compact sidebar under 1000pt wide.
 - `Ensemble/Services/LibraryStore.swift`: import, drag-drop handling, editing, playlists, cover art, JSON persistence
 - `Ensemble/Services/PlayerService.swift`: AVPlayer queue, shuffle/repeat, keyboard shortcuts (NSEvent monitor; ignores sheets, panels, text fields)
+- Selection and keys: `PlayerService.select(_:in:)` is the single "selected song" for every tab (tabs call it on click); key monitor: Space = `spaceBar()`, Enter = `playSelected()`, Up/Down = `moveSelection`, Cmd+arrows = prev/next/volume. Every song list double-clicks to play.
 - `Ensemble/Services/BPMDetector.swift`: tempo estimate
 - `Ensemble/Services/SpectrumAnalyzer.swift`: per-song loudness of 48 pitch bands over time (FFT), computed when a song starts; `PlayerBar`'s `WaveBackground` reads it at the live playback time
 - `Ensemble/Services/NameGenerator.swift`: creative names (Claude API if a key is saved in Keychain, otherwise offline)

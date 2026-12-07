@@ -19,7 +19,7 @@ struct LibraryView: View {
     @State private var sortColumn: String?
     @State private var ascending = true
     @State private var search = ""
-    @State private var selection: UUID?
+    private var selection: UUID? { player.selectedSongID }
     @State private var dropTargeted = false
     @State private var endDropTargeted = false
     @State private var songToDelete: Song?
@@ -128,6 +128,15 @@ struct LibraryView: View {
     }
 
     private func rowsList(_ songs: [Song]) -> some View {
+        ScrollViewReader { proxy in
+            rowsScroll(songs)
+                .onChange(of: player.selectedSongID) { _, id in
+                    if let id { proxy.scrollTo(id) }
+                }
+        }
+    }
+
+    private func rowsScroll(_ songs: [Song]) -> some View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 ForEach(songs) { song in
@@ -136,7 +145,7 @@ struct LibraryView: View {
                             playlistID: playlistID,
                             canReorder: canReorder,
                             isSelected: selection == song.id,
-                            onSelect: { selection = song.id },
+                            onSelect: { player.select(song, in: songs) },
                             onDelete: { songToDelete = song })
                 }
                 // Drop a song here to send it to the very bottom.

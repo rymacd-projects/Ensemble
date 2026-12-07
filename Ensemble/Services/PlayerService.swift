@@ -30,6 +30,11 @@ final class PlayerService: ObservableObject {
     private var spectrumCache: [UUID: SpectrumData] = [:]
     private var spectrumTask: Task<Void, Never>?
 
+    /// The song highlighted in whichever tab you're on, plus the list it was picked from.
+    /// Space starts it (when nothing is loaded) and Enter plays it.
+    @Published private(set) var selectedSongID: UUID?
+    private var selectedQueue: [Song] = []
+
     private var queue: [Song] = []
     private var order: [Int] = []
     private var position = 0
@@ -62,6 +67,35 @@ final class PlayerService: ObservableObject {
         position = index
         if shuffle { rebuildOrder() }
         load(queue[order[position]])
+    }
+
+    func select(_ song: Song, in list: [Song]) {
+        selectedSongID = song.id
+        selectedQueue = list
+    }
+
+    /// Enter: play the selected song from the start (or restart the current song if nothing is selected).
+    func playSelected() {
+        guard let id = selectedSongID, let song = selectedQueue.first(where: { $0.id == id }) else {
+            restart()
+            return
+        }
+        if id == currentID { restart() } else { play(song, in: selectedQueue) }
+    }
+
+    /// Space: pause or resume; if nothing has been played yet, play the selected song.
+    func spaceBar() {
+        if currentID != nil { togglePlay() } else { playSelected() }
+    }
+
+    /// Up/Down arrows move the highlight through the list you're looking at.
+    @discardableResult
+    func moveSelection(by step: Int) -> Bool {
+        guard !selectedQueue.isEmpty else { return false }
+        let index = selectedQueue.firstIndex { $0.id == selectedSongID }
+        let target = index.map { min(max(0, $0 + step), selectedQueue.count - 1) } ?? 0
+        selectedSongID = selectedQueue[target].id
+        return true
     }
 
     func togglePlay() {
@@ -106,6 +140,8 @@ final class PlayerService: ObservableObject {
 
     /// Call when songs are deleted so the player never points at a missing file.
     func stopIfNeeded(removed ids: Set<UUID>) {
+        if let selected = selectedSongID, ids.contains(selected) { selectedSongID = nil }
+        selectedQueue.removeAll { ids.contains($0.id) }
         guard let currentID, ids.contains(currentID) else { return }
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -201,8 +237,9 @@ final class PlayerService: ObservableObject {
 
     // MARK: - Keyboard
 
-    /// Space = pause/play, Return = restart, Left/Right = jump 5 seconds.
-    /// Ignored while you're typing in a text field (for example renaming a song).
+    /// Space = pause/play (or play the selected song), Return = play the selected song,
+    /// Left/Right = jump 5 seconds, Up/Down = move the selection, Cmd+Left/Right = previous/next,
+    /// Cmd+Up/Down = volume. Ignored while you're typing in a text field.
     private func installKeyMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             MainActor.assumeIsolated {
@@ -212,13 +249,24 @@ final class PlayerService: ObservableObject {
                 guard let window = NSApp.keyWindow,
                       !(window is NSPanel), !window.isSheet, window.attachedSheet == nil else { return event }
                 if window.firstResponder is NSText { return event }
-                let blocked: NSEvent.ModifierFlags = [.command, .option, .control]
-                if !event.modifierFlags.intersection(blocked).isEmpty { return event }
+                let blocked = event.modifierFlags.intersection([.command, .option, .control])
+                if blocked == .command {
+                    switch event.keyCode {
+                    case 124: self.next(); return nil
+                    case 123: self.previous(); return nil
+                    case 126: self.volume = min(1, self.volume + 0.1); return nil
+                    case 125: self.volume = max(0, self.volume - 0.1); return nil
+                    default: return event
+                    }
+                }
+                if !blocked.isEmpty { return event }
                 switch event.keyCode {
-                case 49: self.togglePlay(); return nil
-                case 36, 76: self.restart(); return nil
+                case 49: self.spaceBar(); return nil
+                case 36, 76: self.playSelected(); return nil
                 case 123: self.seek(to: self.currentTime - 5); return nil
                 case 124: self.seek(to: self.currentTime + 5); return nil
+                case 126: return self.moveSelection(by: -1) ? nil : event
+                case 125: return self.moveSelection(by: 1) ? nil : event
                 default: return event
                 }
             }
