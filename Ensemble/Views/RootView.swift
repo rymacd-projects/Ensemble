@@ -91,6 +91,7 @@ struct SidebarView: View {
     @State private var renameText = ""
     @State private var dropTarget: UUID?
     @State private var navDropTarget: Destination?
+    @State private var draggingTab: String?
     @AppStorage("tabOrder") private var tabOrderRaw = ""
 
     private struct TabInfo {
@@ -117,6 +118,13 @@ struct SidebarView: View {
         var list = saved.compactMap { key in Self.tabs.first { $0.key == key } }
         for tab in Self.tabs where !list.contains(where: { $0.key == tab.key }) { list.append(tab) }
         return list
+    }
+
+    /// True when the dragged tab would land above `key` (it is coming from below).
+    private func insertAtTop(_ key: String) -> Bool {
+        let keys = orderedTabs.map(\.key)
+        guard let d = draggingTab, let from = keys.firstIndex(of: d), let to = keys.firstIndex(of: key) else { return true }
+        return from > to
     }
 
     /// Dropping a tab on another tab puts it in that spot.
@@ -249,7 +257,7 @@ struct SidebarView: View {
             // Every tab sits in its own bordered square; the tab you're on is filled and lit in the theme color.
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(navDropTarget == target ? Theme.cyan.opacity(0.28)
+                    .fill(navDropTarget == target && draggingTab == nil ? Theme.cyan.opacity(0.28)
                           : (selected ? Theme.blue.opacity(0.50) : Theme.blue.opacity(0.07)))
             )
             .overlay(
@@ -257,12 +265,42 @@ struct SidebarView: View {
                     .strokeBorder(selected ? Theme.cyan : Theme.cyan.opacity(0.28), lineWidth: selected ? 2 : 1)
             )
             .shadow(color: selected ? Theme.cyan.opacity(0.35) : .clear, radius: 6)
+            .overlay(alignment: insertAtTop(key) ? .top : .bottom) {
+                // Insertion line: shows where the dragged tab will land; gone as soon as it drops.
+                if navDropTarget == target, let dragging = draggingTab, dragging != key {
+                    Capsule().fill(Theme.cyan)
+                        .frame(height: 3)
+                        .padding(.horizontal, 4)
+                        .offset(y: insertAtTop(key) ? -4.5 : 4.5)
+                        .shadow(color: Theme.cyan.opacity(0.8), radius: 4)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(selected ? Theme.textPrimary : Theme.textSecondary)
         .help(title)
-        .onDrag { NSItemProvider(object: "tab:\(key)" as NSString) }
+        .onDrag {
+            draggingTab = key
+            return NSItemProvider(object: "tab:\(key)" as NSString)
+        } preview: {
+            // Fully opaque drag image (the default one is see-through).
+            HStack(spacing: 10) {
+                if let glyph { Text(glyph).font(.system(size: 30)) }
+                else if icon == "custom.vinyl" { VinylIcon().frame(width: 26, height: 26) }
+                else { Image(systemName: icon).font(.system(size: 20, weight: .bold)) }
+                Text(title).font(.system(size: 15, weight: .bold)).lineLimit(1)
+            }
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(minWidth: 150, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.black)
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.blue))
+            )
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.cyan, lineWidth: 2))
+        }
         .onDrop(of: [.plainText], isTargeted: Binding(
             get: { navDropTarget == target },
             set: { navDropTarget = $0 ? target : (navDropTarget == target ? nil : navDropTarget) }
@@ -272,9 +310,14 @@ struct SidebarView: View {
                 guard let text = object as? String else { return }
                 if text.hasPrefix("tab:") {
                     let moved = String(text.dropFirst(4))
-                    Task { @MainActor in moveTab(moved, before: key) }
+                    Task { @MainActor in
+                        moveTab(moved, before: key)
+                        draggingTab = nil
+                        navDropTarget = nil
+                    }
                     return
                 }
+                Task { @MainActor in draggingTab = nil }
                 guard let songID = UUID(uuidString: text) else { return }
                 Task { @MainActor in
                     switch target {
