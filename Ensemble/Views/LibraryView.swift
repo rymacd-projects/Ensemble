@@ -614,11 +614,11 @@ struct SongRow: View {
                 .foregroundStyle(Theme.textSecondary)
                 .lineLimit(1)
         case "uploaded":
-            Text(song.uploadSummary)
+            Text(song.uploadNames)
                 .font(.system(size: 12))
                 .foregroundStyle(Theme.cyan.opacity(0.9))
                 .lineLimit(1)
-                .help(song.uploadSummary)
+                .help(song.uploadNames)
         case "notes":
             EditableCell(placeholder: "Add a note", value: song.userNotes ?? "") { newValue in
                 library.update(song.id) { $0.userNotes = newValue.isEmpty ? nil : newValue }

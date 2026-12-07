@@ -91,6 +91,42 @@ struct SidebarView: View {
     @State private var renameText = ""
     @State private var dropTarget: UUID?
     @State private var navDropTarget: Destination?
+    @AppStorage("tabOrder") private var tabOrderRaw = ""
+
+    private struct TabInfo {
+        let key: String
+        let title: String
+        let icon: String
+        var glyph: String? = nil
+        var bold = false
+        let target: Destination
+    }
+
+    /// Default order. Upload sits at the bottom; drag any tab to rearrange (saved).
+    private static let tabs: [TabInfo] = [
+        TabInfo(key: "library", title: "Your Music", icon: "", glyph: "\u{1D11E}", target: .library),   // treble clef
+        TabInfo(key: "coverArt", title: "Cover Art", icon: "photo.on.rectangle", target: .coverArt),
+        TabInfo(key: "canvas", title: "Canvas", icon: "film", target: .canvas),
+        TabInfo(key: "samples", title: "Sample Finder", icon: "custom.vinyl", target: .samples),
+        TabInfo(key: "master", title: "Master", icon: "star.fill", target: .master),
+        TabInfo(key: "upload", title: "Upload", icon: "arrow.right", bold: true, target: .upload)
+    ]
+
+    private var orderedTabs: [TabInfo] {
+        let saved = tabOrderRaw.split(separator: ",").map(String.init)
+        var list = saved.compactMap { key in Self.tabs.first { $0.key == key } }
+        for tab in Self.tabs where !list.contains(where: { $0.key == tab.key }) { list.append(tab) }
+        return list
+    }
+
+    /// Dropping a tab on another tab puts it in that spot.
+    private func moveTab(_ key: String, before targetKey: String) {
+        var keys = orderedTabs.map(\.key)
+        guard key != targetKey, let from = keys.firstIndex(of: key), let to = keys.firstIndex(of: targetKey) else { return }
+        keys.remove(at: from)
+        keys.insert(key, at: to)
+        tabOrderRaw = keys.joined(separator: ",")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -112,12 +148,10 @@ struct SidebarView: View {
             .padding(.bottom, 22)
 
             VStack(spacing: 6) {
-                navRow("Your Music", icon: "", glyph: "\u{1D11E}", target: .library)   // treble clef
-                navRow("Cover Art", icon: "photo.on.rectangle", target: .coverArt)
-                navRow("Canvas", icon: "film", target: .canvas)
-                navRow("Upload", icon: "arrow.right", bold: true, target: .upload)
-                navRow("Sample Finder", icon: "custom.vinyl", target: .samples)
-                navRow("Master", icon: "star.fill", target: .master)
+                ForEach(orderedTabs, id: \.key) { tab in
+                    navRow(tab.title, icon: tab.icon, glyph: tab.glyph, bold: tab.bold,
+                           key: tab.key, target: tab.target)
+                }
             }
             .padding(.horizontal, 10)
 
@@ -182,7 +216,7 @@ struct SidebarView: View {
     }
 
     private func navRow(_ title: String, icon: String, glyph: String? = nil, bold: Bool = false,
-                        target: Destination) -> some View {
+                        key: String, target: Destination) -> some View {
         let selected = destination == target
         return Button { destination = target } label: {
             HStack(spacing: 12) {
@@ -228,13 +262,20 @@ struct SidebarView: View {
         .buttonStyle(.plain)
         .foregroundStyle(selected ? Theme.textPrimary : Theme.textSecondary)
         .help(title)
+        .onDrag { NSItemProvider(object: "tab:\(key)" as NSString) }
         .onDrop(of: [.plainText], isTargeted: Binding(
             get: { navDropTarget == target },
             set: { navDropTarget = $0 ? target : (navDropTarget == target ? nil : navDropTarget) }
         )) { providers in
             guard let provider = providers.first else { return false }
             _ = provider.loadObject(ofClass: NSString.self) { object, _ in
-                guard let text = object as? String, let songID = UUID(uuidString: text) else { return }
+                guard let text = object as? String else { return }
+                if text.hasPrefix("tab:") {
+                    let moved = String(text.dropFirst(4))
+                    Task { @MainActor in moveTab(moved, before: key) }
+                    return
+                }
+                guard let songID = UUID(uuidString: text) else { return }
                 Task { @MainActor in
                     switch target {
                     case .upload: library.uploadQueue.insert(songID)
@@ -305,38 +346,18 @@ struct SidebarView: View {
 }
 
 
-/// A solid vinyl record: a full disc with a label, a spindle dot and two sets of groove highlights
-/// (upper right and lower left). It's drawn in whatever color the tab uses, so it follows the theme.
+/// A solid vinyl record: one solid disc in the tab's color, with a smaller, darker label and a spindle dot.
 struct VinylIcon: View {
     var body: some View {
         GeometryReader { geo in
             let size = min(geo.size.width, geo.size.height)
-            let r = size / 2
             ZStack {
                 Circle().fill()
-                // Groove highlights are cut out of the disc so the tab shows through.
-                Path { path in
-                    let center = CGPoint(x: r, y: r)
-                    for angle in [-45.0, 135.0] {
-                        for i in 0..<5 {
-                            let radius = r * (0.60 + 0.083 * CGFloat(i))
-                            let half = 13.0 + 4.5 * Double(i)
-                            path.addArc(center: center, radius: radius,
-                                        startAngle: .degrees(angle - half), endAngle: .degrees(angle + half),
-                                        clockwise: false)
-                        }
-                    }
-                }
-                .stroke(style: StrokeStyle(lineWidth: max(1, size * 0.05), lineCap: .round))
-                .frame(width: size, height: size)
-                .blendMode(.destinationOut)
-                // Label
-                Circle().frame(width: size * 0.36, height: size * 0.36)
-                    .blendMode(.destinationOut)
-                // Spindle
-                Circle().frame(width: size * 0.07, height: size * 0.07)
+                Circle().fill(Color.black.opacity(0.5))
+                    .frame(width: size * 0.38, height: size * 0.38)
+                Circle().fill()
+                    .frame(width: size * 0.07, height: size * 0.07)
             }
-            .compositingGroup()
             .frame(width: size, height: size)
         }
     }

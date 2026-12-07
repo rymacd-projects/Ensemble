@@ -48,7 +48,7 @@ struct UploadView: View {
             HStack(alignment: .top, spacing: 18) {
                 VStack(alignment: .leading, spacing: 10) {
                     sectionTitle("1. Linked accounts")
-                    ForEach(Platform.allCases) { platform in
+                    ForEach(Platform.sortedByName) { platform in
                         accountCard(platform)
                     }
                     Spacer(minLength: 0)
@@ -199,12 +199,12 @@ struct UploadView: View {
 
     private var destinationChips: some View {
         HStack(spacing: 8) {
-            let linkedPlatforms = Platform.allCases.filter { uploader.isLinked($0) }
+            let linkedPlatforms = Platform.sortedByName.filter { uploader.isLinked($0) }
             let allSelected = !linkedPlatforms.isEmpty && linkedPlatforms.allSatisfy { selectedPlatforms.contains($0) }
             chip("All websites", on: allSelected, enabled: !linkedPlatforms.isEmpty) {
                 if allSelected { selectedPlatforms.removeAll() } else { selectedPlatforms = Set(linkedPlatforms) }
             }
-            ForEach(Platform.allCases) { platform in
+            ForEach(Platform.sortedByName) { platform in
                 chip(platform.name, on: selectedPlatforms.contains(platform), enabled: uploader.isLinked(platform)) {
                     if selectedPlatforms.contains(platform) { selectedPlatforms.remove(platform) }
                     else { selectedPlatforms.insert(platform) }
@@ -378,5 +378,13 @@ struct UploadAssistantView: View {
     private func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+
+extension Platform {
+    /// The upload sites in A to Z order.
+    static var sortedByName: [Platform] {
+        allCases.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 }

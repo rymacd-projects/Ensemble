@@ -55,11 +55,15 @@ struct Song: Identifiable, Codable, Hashable {
     var thumbURL: URL { Paths.art.appendingPathComponent("\(id.uuidString)_thumb.jpg") }
 
     /// Shown in the "Uploaded to" column once the song has been posted somewhere.
-    var uploadSummary: String {
+    var uploadNames: String {
         guard !uploads.isEmpty else { return "" }
         var seen = Set<String>()
-        let names = uploads.map(\.platform).filter { seen.insert($0).inserted }
-        return "Uploaded to " + names.joined(separator: ", ")
+        return uploads.map(\.platform).filter { seen.insert($0).inserted }.joined(separator: ", ")
+    }
+
+    /// Longer wording used on the Upload tab.
+    var uploadSummary: String {
+        uploads.isEmpty ? "" : "Uploaded to " + uploadNames
     }
 
     /// BPM with two decimal places, or empty when unknown.
@@ -75,7 +79,7 @@ struct Song: Identifiable, Codable, Hashable {
         case "bpm": return bpmText
         case "time": return formatTime(duration)
         case "date": return dateAdded.formatted(date: .abbreviated, time: .omitted)
-        case "uploaded": return uploadSummary
+        case "uploaded": return uploadNames
         case "notes": return userNotes ?? ""
         default: return customValues?[columnID] ?? ""
         }
