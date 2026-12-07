@@ -198,8 +198,8 @@ struct PaneDivider: View {
         Rectangle()
             .fill(active ? Theme.cyan.opacity(0.7) : Theme.hairline)
             .frame(width: active ? 2 : 1)
-            .frame(width: 9)
-            .padding(.horizontal, -4)
+            .frame(width: 20)
+            .padding(.horizontal, -9.5)
             .contentShape(Rectangle())
             .onHover { inside in
                 if inside && !hovering {

@@ -443,9 +443,11 @@ struct ResizeHandle: View {
         Rectangle()
             .fill(hovering ? Theme.cyan : Theme.hairline)
             .frame(width: 2, height: 16)
-            .padding(.horizontal, 5)
-            .frame(height: 24)
+            // A generous grab area: 24 points wide and 30 tall, reaching a little into the gap
+            // between columns so it's easy to catch with a trackpad.
+            .frame(width: 24, height: 30)
             .contentShape(Rectangle())
+            .offset(x: 6)
             .onHover { inside in
                 if inside && !hovering {
                     NSCursor.resizeLeftRight.push()
