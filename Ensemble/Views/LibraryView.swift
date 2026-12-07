@@ -561,8 +561,10 @@ struct SongRow: View {
     private func cell(_ spec: ColumnSpec) -> some View {
         switch spec.id {
         case "creative":
-            TextField(library.analyzing.contains(song.id) ? "Naming…" : "Untitled",
-                      text: creativeNameBinding)
+            EditableCell(placeholder: library.analyzing.contains(song.id) ? "Naming…" : "Untitled",
+                         value: song.creativeName) { newValue in
+                library.update(song.id) { $0.creativeName = newValue }
+            }
                 .textFieldStyle(.plain)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(isCurrent ? Theme.cyan : Theme.textPrimary)
@@ -599,13 +601,22 @@ struct SongRow: View {
                 .lineLimit(1)
                 .help(song.uploadSummary)
         case "notes":
-            TextField("Add a note", text: notesBinding)
+            EditableCell(placeholder: "Add a note", value: song.userNotes ?? "") { newValue in
+                library.update(song.id) { $0.userNotes = newValue.isEmpty ? nil : newValue }
+            }
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
                 .foregroundStyle(Theme.textPrimary)
                 .editableChrome()
         default:
-            TextField("—", text: customBinding(spec.id))
+            EditableCell(placeholder: "—", value: song.customValues?[spec.id] ?? "") { newValue in
+                let columnID = spec.id
+                library.update(song.id) {
+                    var values = $0.customValues ?? [:]
+                    values[columnID] = newValue.isEmpty ? nil : newValue
+                    $0.customValues = values.isEmpty ? nil : values
+                }
+            }
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
                 .foregroundStyle(Theme.textPrimary)
@@ -723,5 +734,41 @@ private extension View {
         self.padding(.horizontal, 6)
             .padding(.vertical, 4)
             .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.04)))
+    }
+}
+
+/// A text cell that behaves like a spreadsheet cell: what you type is saved when you press
+/// Enter or click away, and Esc puts the old text back.
+struct EditableCell: View {
+    let placeholder: String
+    let value: String
+    let commit: (String) -> Void
+
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField(placeholder, text: $text)
+            .focused($focused)
+            .onAppear { text = value }
+            .onChange(of: value) { _, newValue in
+                if !focused { text = newValue }
+            }
+            .onChange(of: focused) { _, isFocused in
+                if !isFocused { save() }
+            }
+            .onSubmit {
+                save()
+                focused = false
+            }
+            .onExitCommand {
+                text = value
+                focused = false
+            }
+            .onDisappear { if focused { save() } }
+    }
+
+    private func save() {
+        if text != value { commit(text) }
     }
 }
