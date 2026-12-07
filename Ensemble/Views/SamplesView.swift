@@ -17,6 +17,15 @@ struct SamplesView: View {
     }
 
     var body: some View {
+        mainBody
+            .onReceive(library.$sampleSongID) { id in
+                guard let id else { return }
+                selectedID = id
+                library.sampleSongID = nil
+            }
+    }
+
+    private var mainBody: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
                 Spacer().frame(height: 30)

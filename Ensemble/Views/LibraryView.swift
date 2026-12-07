@@ -527,7 +527,17 @@ struct SongRow: View {
         // Drag the row (grab anywhere outside a text field) to reorder it
         // or drop it onto a playlist in the sidebar.
         .onDrag({
-            NSItemProvider(object: song.id.uuidString as NSString)
+            let provider = NSItemProvider(object: song.id.uuidString as NSString)
+            // Also offer the audio file itself so the song can be dropped into a Finder folder.
+            let fileURL = song.url
+            provider.registerFileRepresentation(forTypeIdentifier: UTType.audio.identifier,
+                                                fileOptions: [],
+                                                visibility: .all) { completion in
+                completion(fileURL, true, nil)
+                return nil
+            }
+            provider.suggestedName = song.originalName
+            return provider
         }, preview: {
             Text(song.displayName)
                 .font(.system(size: 13, weight: .semibold))

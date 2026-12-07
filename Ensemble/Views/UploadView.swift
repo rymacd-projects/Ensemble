@@ -20,6 +20,15 @@ struct UploadView: View {
     }
 
     var body: some View {
+        mainBody
+            .onReceive(library.$uploadQueue) { queue in
+                guard !queue.isEmpty else { return }
+                selectedSongs.formUnion(queue)
+                library.uploadQueue = []
+            }
+    }
+
+    private var mainBody: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("ONLINE")

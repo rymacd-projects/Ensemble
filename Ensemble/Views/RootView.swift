@@ -76,6 +76,7 @@ struct SidebarView: View {
     @State private var renaming: Playlist?
     @State private var renameText = ""
     @State private var dropTarget: UUID?
+    @State private var navDropTarget: Destination?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -177,12 +178,32 @@ struct SidebarView: View {
             .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Theme.blue.opacity(0.22) : .clear))
+            .background(RoundedRectangle(cornerRadius: 8)
+                .fill(navDropTarget == target ? Theme.cyan.opacity(0.28)
+                      : (selected ? Theme.blue.opacity(0.22) : .clear)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(selected ? Theme.textPrimary : Theme.textSecondary)
         .help(title)
+        .onDrop(of: [.plainText], isTargeted: Binding(
+            get: { navDropTarget == target },
+            set: { navDropTarget = $0 ? target : (navDropTarget == target ? nil : navDropTarget) }
+        )) { providers in
+            guard let provider = providers.first else { return false }
+            _ = provider.loadObject(ofClass: NSString.self) { object, _ in
+                guard let text = object as? String, let songID = UUID(uuidString: text) else { return }
+                Task { @MainActor in
+                    switch target {
+                    case .upload: library.uploadQueue.insert(songID)
+                    case .samples: library.sampleSongID = songID
+                    default: break
+                    }
+                    destination = target
+                }
+            }
+            return true
+        }
     }
 
     private func playlistRow(_ playlist: Playlist) -> some View {
