@@ -105,7 +105,7 @@ struct SidebarView: View {
             .padding(.horizontal, compact ? 0 : 18)
             .padding(.bottom, 22)
 
-            VStack(spacing: 4) {
+            VStack(spacing: 6) {
                 navRow("Your Music", icon: "", glyph: "\u{1D11E}", target: .library)   // treble clef
                 navRow("Upload", icon: "arrow.right", bold: true, target: .upload)
                 navRow("Sample Finder", icon: "ear", target: .samples)
@@ -178,27 +178,36 @@ struct SidebarView: View {
         let selected = destination == target
         return Button { destination = target } label: {
             HStack(spacing: 12) {
-                Group {
-                    if let glyph {
-                        Text(glyph).font(.system(size: 22))
-                    } else {
-                        Image(systemName: icon)
-                            .font(.system(size: 15, weight: bold ? .heavy : .regular))
+                // A solid tile with a bold icon: the selected tab fills with the theme gradient.
+                ZStack {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(Theme.blue.opacity(0.35))
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(Theme.gradient)
+                        .opacity(selected ? 1 : 0)
+                    Group {
+                        if let glyph {
+                            Text(glyph).font(.system(size: 28, weight: .bold))
+                        } else {
+                            Image(systemName: icon)
+                                .font(.system(size: 21, weight: .heavy))
+                        }
                     }
+                    .foregroundStyle(selected ? Color.black.opacity(0.85) : Theme.cyan)
                 }
-                .frame(width: 22)
-                .foregroundStyle(selected ? Theme.cyan : Theme.textSecondary)
+                .frame(width: 42, height: 42)
+                .shadow(color: selected ? Theme.cyan.opacity(0.45) : .clear, radius: 8)
                 if !compact {
                     Text(title)
-                        .font(.system(size: 14, weight: selected ? .semibold : .medium))
+                        .font(.system(size: 15, weight: selected ? .bold : .semibold))
                         .lineLimit(1)
                     Spacer(minLength: 0)
                 }
             }
             .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 8)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 12)
                 .fill(navDropTarget == target ? Theme.cyan.opacity(0.28)
                       : (selected ? Theme.blue.opacity(0.22) : .clear)))
             .contentShape(Rectangle())
