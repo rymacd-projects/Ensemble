@@ -194,8 +194,9 @@ struct SidebarView: View {
                         .strokeBorder(selected ? Theme.cyan.opacity(0.9) : Theme.cyan.opacity(0.25), lineWidth: 1)
                     Group {
                         if let glyph {
+                            // The clef's text box sits low, so lift it to the visual center of the tile.
                             Text(glyph).font(.system(size: 36, weight: .regular))
-                                .offset(y: 1)
+                                .offset(y: -4)
                         } else {
                             Image(systemName: icon)
                                 .font(.system(size: 20, weight: bold ? .black : .semibold))
@@ -214,9 +215,17 @@ struct SidebarView: View {
             .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
-            .background(RoundedRectangle(cornerRadius: 12)
-                .fill(navDropTarget == target ? Theme.cyan.opacity(0.28)
-                      : (selected ? Theme.blue.opacity(0.22) : .clear)))
+            // Every tab sits in its own bordered square; the tab you're on is filled and lit in the theme color.
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(navDropTarget == target ? Theme.cyan.opacity(0.28)
+                          : (selected ? Theme.blue.opacity(0.50) : Theme.blue.opacity(0.07)))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(selected ? Theme.cyan : Theme.cyan.opacity(0.28), lineWidth: selected ? 2 : 1)
+            )
+            .shadow(color: selected ? Theme.cyan.opacity(0.35) : .clear, radius: 6)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
