@@ -21,7 +21,11 @@ enum KeyDetector {
         let frames = min(file.length, AVAudioFramePosition(120 * sampleRate))
         file.framePosition = max(0, (file.length - frames) / 2)
 
-        let window = (0..<n).map { Float(0.5 - 0.5 * cos(2 * Double.pi * Double($0) / Double(n))) }
+        var window = [Float](repeating: 0, count: n)
+        for i in 0..<n {
+            let phase: Double = 2.0 * Double.pi * Double(i) / Double(n)
+            window[i] = Float(0.5 - 0.5 * cos(phase))
+        }
         var cosT = [Float](repeating: 0, count: n / 2)
         var sinT = [Float](repeating: 0, count: n / 2)
         for k in 0..<(n / 2) {
