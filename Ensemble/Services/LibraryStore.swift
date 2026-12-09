@@ -25,6 +25,21 @@ final class LibraryStore: ObservableObject {
     init() {
         load()
         remeasureBPMOnce()
+        detectKeysOnce()
+    }
+
+    /// One time after the Key column arrived: listen to every saved song that has no key yet.
+    private func detectKeysOnce() {
+        let todo = songs.filter { $0.key == nil }.map { ($0.id, $0.url) }
+        guard !todo.isEmpty else { return }
+        Task { [self] in
+            for (id, url) in todo {
+                analyzing.insert(id)
+                let key = await Task.detached(priority: .utility) { KeyDetector.detect(url: url) }.value
+                if let key { update(id) { $0.key = key } }
+                analyzing.remove(id)
+            }
+        }
     }
 
     /// One time after the more precise BPM detector arrived: re-measure every saved song so the
@@ -131,8 +146,9 @@ final class LibraryStore: ObservableObject {
         try FileManager.default.copyItem(at: source, to: Paths.audio.appendingPathComponent(stored))
         let asset = AVURLAsset(url: Paths.audio.appendingPathComponent(stored))
         let seconds = (try? await asset.load(.duration).seconds) ?? 0
+        // The title starts as the file name without ".wav" or any other file type.
         return Song(originalName: source.lastPathComponent,
-                    creativeName: "",
+                    creativeName: source.deletingPathExtension().lastPathComponent,
                     bpm: nil,
                     duration: seconds.isFinite ? seconds : 0,
                     audioFile: stored)
@@ -144,14 +160,15 @@ final class LibraryStore: ObservableObject {
         analyzing.insert(id)
         let url = song.url
         let original = song.originalName
-        let duration = song.duration
         Task { [self] in
             let bpm = await Task.detached(priority: .utility) { BPMDetector.detect(url: url) }.value
             update(id) { $0.bpm = bpm ?? $0.bpm }
+            let key = await Task.detached(priority: .utility) { KeyDetector.detect(url: url) }.value
+            update(id) { $0.key = key ?? $0.key }
             let currentName = self.song(id)?.creativeName ?? ""
             if rename || currentName.isEmpty {
-                let name = await NameGenerator.generate(original: original, bpm: bpm, duration: duration)
-                update(id) { $0.creativeName = name }
+                let plain = (original as NSString).deletingPathExtension
+                update(id) { $0.creativeName = plain }
             }
             analyzing.remove(id)
         }

@@ -35,6 +35,8 @@ struct Song: Identifiable, Codable, Hashable {
     var creativeName: String
     /// Stored as a number with decimals. Older libraries saved whole numbers, which still load.
     var bpm: Double?
+    /// Musical key heard in the song, like "A Minor". Optional so older libraries still load.
+    var key: String?
     var duration: Double
     var dateAdded = Date()
     /// File name of Ensemble's private copy of the audio.
@@ -77,6 +79,7 @@ struct Song: Identifiable, Codable, Hashable {
         case "creative": return displayName
         case "original": return originalName
         case "bpm": return bpmText
+        case "key": return key ?? ""
         case "time": return formatTime(duration)
         case "date": return dateAdded.formatted(date: .abbreviated, time: .omitted)
         case "uploaded": return uploadNames

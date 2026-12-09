@@ -32,6 +32,7 @@ This Linux workspace cannot compile Swift. After any change, push to GitHub and 
 
 ## Things to remember
 - Sidebar tabs are reorderable by drag (`SidebarView.tabs`, order saved in AppStorage `tabOrder`; default has Upload last). Dropping a song on a tab still works; tab drags use a `tab:<key>` payload. Upload sites are listed A to Z via `Platform.sortedByName`. The library "Uploaded to" column shows names only (`Song.uploadNames`); `uploadSummary` keeps the "Uploaded to" wording for the Upload tab.
+- Song titles start as the file name minus its extension (no generated names; `NameGenerator` is unused for songs). `Song.key` is the detected musical key (`Services/KeyDetector.swift`, chromagram + Krumhansl profiles), shown in the Key column right after BPM; `LibraryStore.detectKeysOnce` fills it for old songs. Library table: header and rows must both use `.frame(maxWidth: .infinity, alignment: .leading)` or the headings drift out of alignment.
 - Library order: new songs and songs added to a playlist go to the top. Old libraries are migrated once (`orderVersion`). `Song` fields added later must be optional so old `library.json` files still decode.
 - Original name, BPM and time are read-only in the list; creative name and Notes (`userNotes`) are editable. `uploadSummary` is the automatic "Uploaded to" text.
 - The four upload sites have no public upload API. Uploads are semi-automatic: an in-app browser opens the upload form and supplies the file; the user presses Publish and "Mark uploaded". If an official API appears, add it behind `Platform`.

@@ -73,7 +73,7 @@ struct LibraryView: View {
             // The table scrolls sideways when the window is narrower than the columns.
             GeometryReader { geo in
                 ScrollView(.horizontal) {
-                    VStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
                         columnHeader
                         Rectangle().fill(Theme.hairline).frame(height: 1)
                         if baseSongs.isEmpty {
@@ -286,6 +286,8 @@ struct LibraryView: View {
         .foregroundStyle(Theme.textSecondary)
         .padding(.horizontal, 28)
         .padding(.vertical, 8)
+        // Same left-aligned frame as the song rows, so headings always sit over their columns.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .alert("Rename Column", isPresented: Binding(get: { renamingColumn != nil },
                                                       set: { if !$0 { renamingColumn = nil } })) {
             TextField("Name", text: $renameText)
@@ -580,7 +582,7 @@ struct SongRow: View {
     private func cell(_ spec: ColumnSpec) -> some View {
         switch spec.id {
         case "creative":
-            EditableCell(placeholder: library.analyzing.contains(song.id) ? "Naming…" : "Untitled",
+            EditableCell(placeholder: "Untitled",
                          value: song.creativeName) { newValue in
                 library.update(song.id) { $0.creativeName = newValue }
             }
@@ -604,6 +606,17 @@ struct SongRow: View {
             }
             .font(.system(size: 13).monospacedDigit())
             .foregroundStyle(Theme.textSecondary)
+        case "key":
+            Group {
+                if library.analyzing.contains(song.id) && song.key == nil {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Text(song.key ?? "—")
+                }
+            }
+            .font(.system(size: 13))
+            .foregroundStyle(Theme.textSecondary)
+            .lineLimit(1)
         case "time":
             Text(formatTime(song.duration))
                 .font(.system(size: 13).monospacedDigit())
@@ -686,8 +699,8 @@ struct SongRow: View {
             Button("Remove Cover Art") { library.removeCover(for: song.id) }
         }
         Divider()
-        Button("Generate a New Creative Name") { library.analyze(song.id, rename: true) }
-        Button("Re-detect BPM") { library.analyze(song.id) }
+        Button("Reset Name to File Name") { library.analyze(song.id, rename: true) }
+        Button("Re-detect BPM and Key") { library.analyze(song.id) }
         Button("Show File in Finder") { NSWorkspace.shared.activateFileViewerSelecting([song.url]) }
         Divider()
         Button("Delete from Ensemble…", role: .destructive) { onDelete() }

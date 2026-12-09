@@ -20,6 +20,7 @@ final class ColumnLayout: ObservableObject {
         ColumnSpec(id: "creative", title: "Creative name", width: 220),
         ColumnSpec(id: "original", title: "Original name", width: 180),
         ColumnSpec(id: "bpm", title: "BPM", width: 64),
+        ColumnSpec(id: "key", title: "Key", width: 92),
         ColumnSpec(id: "time", title: "Time", width: 64),
         ColumnSpec(id: "date", title: "Date added", width: 108),
         ColumnSpec(id: "uploaded", title: "Uploaded to", width: 150),
@@ -36,7 +37,12 @@ final class ColumnLayout: ObservableObject {
             // Make sure every built-in column is still there.
             var list = saved
             for column in Self.defaults where !list.contains(where: { $0.id == column.id }) {
-                list.append(column)
+                // The Key column goes right after BPM; any other new column goes at the end.
+                if column.id == "key", let bpm = list.firstIndex(where: { $0.id == "bpm" }) {
+                    list.insert(column, at: bpm + 1)
+                } else {
+                    list.append(column)
+                }
             }
             columns = list
         } else {
