@@ -139,7 +139,7 @@ struct SidebarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Logo block: big icon with the title under it, centered, with a shimmer when the app opens.
-            VStack(spacing: compact ? 0 : 4) {
+            VStack(spacing: compact ? 0 : -6) {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
                     .scaledToFit()
@@ -155,9 +155,16 @@ struct SidebarView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .padding(.top, 2)
+            .padding(.top, 0)
             .padding(.horizontal, compact ? 0 : 8)
-            .padding(.bottom, 8)
+            .padding(.bottom, 14)
+
+            // Thin line so the logo reads as its own area, apart from the tabs.
+            Rectangle()
+                .fill(Theme.cyan.opacity(0.22))
+                .frame(height: 1)
+                .padding(.horizontal, compact ? 8 : 16)
+                .padding(.bottom, 16)
 
             VStack(spacing: 6) {
                 ForEach(orderedTabs, id: \.key) { tab in
