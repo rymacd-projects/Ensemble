@@ -24,8 +24,20 @@ final class LibraryStore: ObservableObject {
 
     init() {
         load()
+        resetNamesToFileNamesOnce()
         remeasureBPMOnce()
         detectKeysOnce()
+    }
+
+    /// One time: every song's title becomes its file name without the ending (".wav" etc.).
+    private func resetNamesToFileNamesOnce() {
+        let key = "fileNameTitlesVersion"
+        guard UserDefaults.standard.integer(forKey: key) < 1 else { return }
+        for i in songs.indices {
+            songs[i].creativeName = (songs[i].originalName as NSString).deletingPathExtension
+        }
+        UserDefaults.standard.set(1, forKey: key)
+        scheduleSave()
     }
 
     /// One time after the Key column arrived: listen to every saved song that has no key yet.
