@@ -41,6 +41,9 @@ struct Song: Identifiable, Codable, Hashable {
     var dateAdded = Date()
     /// File name of Ensemble's private copy of the audio.
     var audioFile: String
+    /// Set while the song plays an enhanced version: the file name of the untouched original,
+    /// kept so "Revert to Original" can switch back. Optional so older libraries still load.
+    var originalAudioFile: String?
     var hasArt = false
     /// Bumped each time the cover changes so cached thumbnails refresh.
     var artRevision = 0

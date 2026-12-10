@@ -31,6 +31,7 @@ struct MasterView: View {
             } message: {
                 Text(master.enhanceError ?? "")
             }
+            .onChange(of: master.swapCount) { _, _ in player.forgetSpectrums() }
             .onAppear {
                 master.learnLibrary(library.songs)
                 followPlayingSong()
@@ -221,7 +222,7 @@ struct MasterView: View {
 
     private func enhancedCard(_ summary: EnhanceSummary) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("ENHANCED COPY")
+            Text("ENHANCED")
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(Theme.cyan)
             Text(String(format: "Loudness %.1f → %.1f LUFS   ·   Peaks %.1f → %.1f dB",
@@ -234,7 +235,7 @@ struct MasterView: View {
                     Spacer(minLength: 0)
                 }
             }
-            Text("Saved as a new song in Your Music. Your original is untouched. The score below is for this enhanced version.")
+            Text("This song now plays the enhanced version, and the score below is for it. Your original is kept: press Revert to Original to switch back.")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.textSecondary)
         }
@@ -284,21 +285,34 @@ struct MasterView: View {
                     Spacer()
                     if let song {
                         let busy = master.enhancing.contains(song.id)
-                        Button {
-                            master.enhance(song, library: library)
-                        } label: {
-                            HStack(spacing: 6) {
-                                if busy {
-                                    ProgressView().controlSize(.small)
-                                } else {
-                                    Image(systemName: "wand.and.stars")
+                        if song.originalAudioFile != nil {
+                            Button {
+                                master.revert(song, library: library)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "arrow.uturn.backward")
+                                    Text("Revert to Original")
                                 }
-                                Text(busy ? "Enhancing…" : "Enhance")
                             }
+                            .buttonStyle(PrimaryButtonStyle())
+                            .help("Switch this song back to your original, unenhanced audio.")
+                        } else {
+                            Button {
+                                master.enhance(song, library: library)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    if busy {
+                                        ProgressView().controlSize(.small)
+                                    } else {
+                                        Image(systemName: "wand.and.stars")
+                                    }
+                                    Text(busy ? "Enhancing…" : "Enhance")
+                                }
+                            }
+                            .buttonStyle(PrimaryButtonStyle())
+                            .disabled(busy)
+                            .help("Master this song: fix the tonal balance, raise the loudness and limit the peaks. Your original is kept, and you can revert any time.")
                         }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .disabled(busy)
-                        .help("Master a copy of this song: fix the tonal balance, raise the loudness and limit the peaks. Your original stays as it is.")
 
                         Button("Re-check") { master.analyze(song, force: true) }
                             .buttonStyle(GhostButtonStyle())
@@ -314,8 +328,10 @@ struct MasterView: View {
                 scoreCard(score, title: song != nil && song?.id == player.currentID ? "WHOLE SONG" : nil)
 
                 HStack(alignment: .top, spacing: 16) {
-                    miniScore("Mix", score.mix, "Balance, stereo image, movement")
-                    miniScore("Master", score.master, "Loudness, peaks, dynamics")
+                    miniScore("Mix", score.mix, "Balance, stereo image, movement",
+                              help: "MIX: how well the sounds sit together. It looks at the tonal balance from bass to treble, the stereo width and image, and how much the song moves and breathes.")
+                    miniScore("Master", score.master, "Loudness, peaks, dynamics",
+                              help: "MASTER: the final polish. It looks at loudness (LUFS), the highest peak level (dB) and the dynamics (PLR), plus any clipping. A streaming-ready master is loud enough without distorting or sounding crushed.")
                 }
 
                 graphCard("Frequency balance", "The line is your song. The shaded band is where released music sits. While it plays, the bright line is what you're hearing right now.") {
@@ -462,7 +478,7 @@ struct MasterView: View {
         }
     }
 
-    private func miniScore(_ title: String, _ score: Double, _ caption: String) -> some View {
+    private func miniScore(_ title: String, _ score: Double, _ caption: String, help: String) -> some View {
         let value = MasterScorer.stars(score)
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -479,6 +495,7 @@ struct MasterView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassPanel(radius: 14)
         .musicGlow(active: glowing, bands: title == "Mix" ? 0..<24 : 24..<48, radius: 14)
+        .help(help)
     }
 
     private func graphCard<Content: View>(_ title: String, _ caption: String,
@@ -496,13 +513,19 @@ struct MasterView: View {
     }
 
     private func metrics(_ r: MasterReport) -> some View {
-        let items: [(String, String)] = [
-            ("Loudness", String(format: "%.1f LUFS", r.lufs)),
-            ("Peak", String(format: "%.1f dB", r.truePeakDB)),
-            ("Dynamics (PLR)", String(format: "%.1f dB", r.plr)),
-            ("Loudness range", String(format: "%.1f LU", r.loudnessRange)),
-            ("Stereo match", r.isStereo ? String(format: "%.2f", r.correlation) : "mono"),
-            ("Bass centered", r.isStereo ? String(format: "%.2f", r.lowCorrelation) : "mono")
+        let items: [(String, String, String)] = [
+            ("Loudness", String(format: "%.1f LUFS", r.lufs),
+             "LUFS = Loudness Units relative to Full Scale. How loud the whole song feels on average, not just its peaks. Streaming services turn music to about -14 LUFS; most releases sit between -14 and -8."),
+            ("Peak", String(format: "%.1f dB", r.truePeakDB),
+             "True peak, in dB. The highest level the audio reaches, including peaks between samples. Keep it under -1 dB so streaming conversion doesn't distort it."),
+            ("Dynamics (PLR)", String(format: "%.1f dB", r.plr),
+             "PLR = Peak-to-Loudness Ratio. The gap between the loudest peak and the average loudness. A small gap means squashed and loud; a big gap means open but quiet. About 8 to 14 dB is typical."),
+            ("Loudness range", String(format: "%.1f LU", r.loudnessRange),
+             "LRA = Loudness Range, in LU (Loudness Units). How much the loudness changes between the quiet and loud parts of the song. Higher means more dynamic."),
+            ("Stereo match", r.isStereo ? String(format: "%.2f", r.correlation) : "mono",
+             "Left/right correlation, from -1 to +1. Near +1 the sides are very similar and the song holds up in mono; near 0 it is wide; below 0 there are phase problems that can cancel out in mono."),
+            ("Bass centered", r.isStereo ? String(format: "%.2f", r.lowCorrelation) : "mono",
+             "The same left/right check for the low end (below about 120 Hz). Bass should be near +1, meaning centered, so it stays strong on phones and club systems.")
         ]
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
@@ -517,6 +540,7 @@ struct MasterView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .glassPanel(radius: 12)
                 .musicGlow(active: glowing, bands: (index * 8)..<(index * 8 + 8), radius: 12)
+                .help(item.2)
             }
         }
     }

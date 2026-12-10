@@ -30,6 +30,9 @@ final class PlayerService: ObservableObject {
     @Published private(set) var spectrum: SpectrumData?
 
     private var spectrumCache: [UUID: SpectrumData] = [:]
+
+    /// Drops cached spectrum data (used after a song's audio is swapped by Enhance or Revert).
+    func forgetSpectrums() { spectrumCache.removeAll() }
     private var spectrumTask: Task<Void, Never>?
 
     /// The song highlighted in whichever tab you're on, plus the list it was picked from.

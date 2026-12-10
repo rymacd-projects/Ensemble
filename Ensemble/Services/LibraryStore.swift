@@ -106,25 +106,31 @@ final class LibraryStore: ObservableObject {
         if !failed.isEmpty { message = "Couldn't import: " + failed.joined(separator: ", ") }
     }
 
-    /// Adds the mastered copy made by the Master tab's Enhance button, at the top of the library.
-    func addEnhancedCopy(of original: Song, audioFile: String) -> Song? {
-        let url = Paths.audio.appendingPathComponent(audioFile)
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        let base = (original.originalName as NSString).deletingPathExtension
-        var copy = Song(originalName: base + " (Enhanced).wav",
-                        creativeName: original.creativeName + " (Enhanced)",
-                        bpm: original.bpm,
-                        key: original.key,
-                        duration: original.duration,
-                        audioFile: audioFile)
-        if original.hasArt {
-            try? FileManager.default.copyItem(at: original.artURL, to: copy.artURL)
-            try? FileManager.default.copyItem(at: original.thumbURL, to: copy.thumbURL)
-            copy.hasArt = true
+    /// Makes the song play its enhanced version. The untouched original file is kept for Revert.
+    func applyEnhanced(_ id: UUID, audioFile: String) -> Bool {
+        let newURL = Paths.audio.appendingPathComponent(audioFile)
+        guard FileManager.default.fileExists(atPath: newURL.path), let current = song(id) else { return false }
+        let previousFile = current.audioFile
+        let hadOriginal = current.originalAudioFile != nil
+        if hadOriginal { try? FileManager.default.removeItem(at: current.url) }
+        update(id) {
+            if !hadOriginal { $0.originalAudioFile = previousFile }
+            $0.audioFile = audioFile
         }
-        songs.insert(copy, at: 0)
-        scheduleSave()
-        return copy
+        return true
+    }
+
+    /// Switches the song back to its original audio and deletes the enhanced file.
+    func revertToOriginal(_ id: UUID) -> Bool {
+        guard let current = song(id), let original = current.originalAudioFile,
+              FileManager.default.fileExists(atPath: Paths.audio.appendingPathComponent(original).path) else { return false }
+        let enhancedURL = current.url
+        update(id) {
+            $0.audioFile = original
+            $0.originalAudioFile = nil
+        }
+        try? FileManager.default.removeItem(at: enhancedURL)
+        return true
     }
 
     /// Imports one file from the Bounce folder and returns the new song (at the top of the library).
@@ -218,6 +224,9 @@ final class LibraryStore: ObservableObject {
     func delete(_ ids: Set<UUID>) {
         for song in songs where ids.contains(song.id) {
             try? FileManager.default.removeItem(at: song.url)
+            if let original = song.originalAudioFile {
+                try? FileManager.default.removeItem(at: Paths.audio.appendingPathComponent(original))
+            }
             CoverArt.remove(for: song)
         }
         songs.removeAll { ids.contains($0.id) }

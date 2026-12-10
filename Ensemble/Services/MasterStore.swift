@@ -28,6 +28,8 @@ final class MasterStore: ObservableObject {
     @Published private(set) var enhancing: Set<UUID> = []
     @Published private(set) var enhanceResults: [UUID: EnhanceSummary] = [:]
     @Published var enhanceError: String?
+    /// Bumps whenever a song's audio is swapped (enhance or revert), so cached analysis can be dropped.
+    @Published private(set) var swapCount = 0
 
     private let cacheURL = Paths.base.appendingPathComponent("master-cache.json")
     private let cacheVersion = 2
@@ -87,17 +89,32 @@ final class MasterStore: ObservableObject {
             enhancing.remove(id)
             switch result {
             case .success(let summary):
-                if let copy = library.addEnhancedCopy(of: song, audioFile: outName) {
-                    enhanceResults[copy.id] = summary
-                    select(copy)
+                if library.applyEnhanced(id, audioFile: outName) {
+                    enhanceResults[id] = summary
+                    reports[id] = nil
+                    if let updated = library.song(id) { analyze(updated) }
+                    swapCount += 1
                 } else {
-                    enhanceError = "The enhanced file couldn't be added to your library."
+                    try? FileManager.default.removeItem(at: outURL)
+                    enhanceError = "The enhanced file couldn't be applied to this song."
                 }
             case .failure:
                 try? FileManager.default.removeItem(at: outURL)
                 enhanceError = "Couldn't enhance this song. Ensemble couldn't read or write the audio."
             }
         }
+    }
+
+    /// Puts the song back to its original audio.
+    func revert(_ song: Song, library: LibraryStore) {
+        guard library.revertToOriginal(song.id) else {
+            enhanceError = "The original file couldn't be found, so this song can't be reverted."
+            return
+        }
+        enhanceResults[song.id] = nil
+        reports[song.id] = nil
+        if let updated = library.song(song.id) { analyze(updated) }
+        swapCount += 1
     }
 
     func analyze(_ song: Song, force: Bool = false) {
