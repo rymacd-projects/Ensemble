@@ -24,6 +24,10 @@ final class MasterStore: ObservableObject {
     @Published var external: ExternalSong?
     @Published private(set) var learnDone = 0
     @Published private(set) var learnTotal = 0
+    /// Songs being enhanced right now, and what each enhanced copy changed (keyed by the new song).
+    @Published private(set) var enhancing: Set<UUID> = []
+    @Published private(set) var enhanceResults: [UUID: EnhanceSummary] = [:]
+    @Published var enhanceError: String?
 
     private let cacheURL = Paths.base.appendingPathComponent("master-cache.json")
     private let cacheVersion = 2
@@ -60,6 +64,40 @@ final class MasterStore: ObservableObject {
         external = nil
         selectedID = song.id
         analyze(song)
+    }
+
+    /// Masters a copy of the song (EQ, loudness, limiter) and adds it to the library as "(Enhanced)".
+    /// The original and whatever is playing are left alone.
+    func enhance(_ song: Song, library: LibraryStore) {
+        guard !enhancing.contains(song.id), let report = reports[song.id] else { return }
+        enhancing.insert(song.id)
+        let id = song.id
+        let url = song.url
+        let outName = "\(UUID().uuidString).wav"
+        let outURL = Paths.audio.appendingPathComponent(outName)
+        Task { [self] in
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<EnhanceSummary, Error> in
+                do {
+                    let summary = try MasterEnhancer.enhance(sourceURL: url, report: report, outputURL: outURL)
+                    return .success(summary)
+                } catch {
+                    return .failure(error)
+                }
+            }.value
+            enhancing.remove(id)
+            switch result {
+            case .success(let summary):
+                if let copy = library.addEnhancedCopy(of: song, audioFile: outName) {
+                    enhanceResults[copy.id] = summary
+                    select(copy)
+                } else {
+                    enhanceError = "The enhanced file couldn't be added to your library."
+                }
+            case .failure:
+                try? FileManager.default.removeItem(at: outURL)
+                enhanceError = "Couldn't enhance this song. Ensemble couldn't read or write the audio."
+            }
+        }
     }
 
     func analyze(_ song: Song, force: Bool = false) {

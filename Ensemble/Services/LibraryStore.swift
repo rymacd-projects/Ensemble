@@ -106,6 +106,27 @@ final class LibraryStore: ObservableObject {
         if !failed.isEmpty { message = "Couldn't import: " + failed.joined(separator: ", ") }
     }
 
+    /// Adds the mastered copy made by the Master tab's Enhance button, at the top of the library.
+    func addEnhancedCopy(of original: Song, audioFile: String) -> Song? {
+        let url = Paths.audio.appendingPathComponent(audioFile)
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let base = (original.originalName as NSString).deletingPathExtension
+        var copy = Song(originalName: base + " (Enhanced).wav",
+                        creativeName: original.creativeName + " (Enhanced)",
+                        bpm: original.bpm,
+                        key: original.key,
+                        duration: original.duration,
+                        audioFile: audioFile)
+        if original.hasArt {
+            try? FileManager.default.copyItem(at: original.artURL, to: copy.artURL)
+            try? FileManager.default.copyItem(at: original.thumbURL, to: copy.thumbURL)
+            copy.hasArt = true
+        }
+        songs.insert(copy, at: 0)
+        scheduleSave()
+        return copy
+    }
+
     /// Imports one file from the Bounce folder and returns the new song (at the top of the library).
     func importBounced(_ url: URL) async -> Song? {
         do {

@@ -25,6 +25,12 @@ struct MasterView: View {
                 master.select(song)
                 library.masterSongID = nil
             }
+            .alert("Couldn't enhance", isPresented: Binding(get: { master.enhanceError != nil },
+                                                              set: { if !$0 { master.enhanceError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(master.enhanceError ?? "")
+            }
             .onAppear {
                 master.learnLibrary(library.songs)
                 followPlayingSong()
@@ -213,6 +219,30 @@ struct MasterView: View {
         }
     }
 
+    private func enhancedCard(_ summary: EnhanceSummary) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("ENHANCED COPY")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(Theme.cyan)
+            Text(String(format: "Loudness %.1f → %.1f LUFS   ·   Peaks %.1f → %.1f dB",
+                        summary.beforeLUFS, summary.afterLUFS, summary.beforePeak, summary.afterPeak))
+                .font(.system(size: 14, weight: .semibold))
+            ForEach(summary.changes, id: \.self) { change in
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.cyan)
+                    Text(change).font(.system(size: 13))
+                    Spacer(minLength: 0)
+                }
+            }
+            Text("Saved as a new song in Your Music. Your original is untouched. The score below is for this enhanced version.")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.textSecondary)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassPanel(radius: 14)
+    }
+
     private func analyzing(_ name: String) -> some View {
         VStack(spacing: 14) {
             ProgressView()
@@ -253,9 +283,30 @@ struct MasterView: View {
                     }
                     Spacer()
                     if let song {
+                        let busy = master.enhancing.contains(song.id)
+                        Button {
+                            master.enhance(song, library: library)
+                        } label: {
+                            HStack(spacing: 6) {
+                                if busy {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Image(systemName: "wand.and.stars")
+                                }
+                                Text(busy ? "Enhancing…" : "Enhance")
+                            }
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .disabled(busy)
+                        .help("Master a copy of this song: fix the tonal balance, raise the loudness and limit the peaks. Your original stays as it is.")
+
                         Button("Re-check") { master.analyze(song, force: true) }
                             .buttonStyle(GhostButtonStyle())
                     }
+                }
+
+                if let song, let summary = master.enhanceResults[song.id] {
+                    enhancedCard(summary)
                 }
 
                 liveCard(report: report, song: song)

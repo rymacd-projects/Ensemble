@@ -92,6 +92,7 @@ struct SidebarView: View {
     @State private var dropTarget: UUID?
     @State private var navDropTarget: Destination?
     @State private var draggingTab: String?
+    @State private var hoveredTab: String?
     @AppStorage("tabOrder") private var tabOrderRaw = ""
 
     private struct TabInfo {
@@ -291,6 +292,18 @@ struct SidebarView: View {
         .buttonStyle(.plain)
         .foregroundStyle(selected ? Theme.textPrimary : Theme.textSecondary)
         .help(title)
+        // Pops up a little under the mouse and settles back when it leaves.
+        .scaleEffect(hoveredTab == key ? 1.05 : 1.0)
+        .offset(y: hoveredTab == key ? -2 : 0)
+        .zIndex(hoveredTab == key ? 1 : 0)
+        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: hoveredTab)
+        .onHover { inside in
+            if inside {
+                hoveredTab = key
+            } else if hoveredTab == key {
+                hoveredTab = nil
+            }
+        }
         .onDrag {
             draggingTab = key
             return NSItemProvider(object: "tab:\(key)" as NSString)
