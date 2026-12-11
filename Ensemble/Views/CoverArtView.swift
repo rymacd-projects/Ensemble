@@ -235,6 +235,7 @@ struct CoverArtView: View {
                     .glassPanel(radius: 18)
                     LazyVStack(spacing: 0) {
                         ForEach(filteredSongs) { song in
+ Group {
                             Button {
                                 artwork.assign(item.id, to: song, library: library)
                             } label: {
@@ -254,7 +255,10 @@ struct CoverArtView: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                        }
+                        
+ }
+ .songContextMenu(song)
+}
                     }
                 }
                 .padding(.horizontal, 18)

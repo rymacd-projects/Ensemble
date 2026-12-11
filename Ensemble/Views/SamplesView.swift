@@ -79,6 +79,7 @@ struct SamplesView: View {
                                 .padding(16)
                         }
                         ForEach(songs) { song in
+ Group {
                             Button {
                                 selectedID = song.id
                                 finder.reset()
@@ -107,7 +108,10 @@ struct SamplesView: View {
                             .simultaneousGesture(TapGesture(count: 2).onEnded {
                                 player.play(song, in: songs)
                             })
-                        }
+                        
+ }
+ .songContextMenu(song)
+}
                     }
                 }
             }

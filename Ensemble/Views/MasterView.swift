@@ -143,6 +143,7 @@ struct MasterView: View {
                             .padding(16)
                     }
                     ForEach(songs) { song in
+ Group {
                         Button {
                             master.select(song)
                             player.select(song, in: songs)
@@ -178,7 +179,10 @@ struct MasterView: View {
                         .simultaneousGesture(TapGesture(count: 2).onEnded {
                             player.play(song, in: songs)
                         })
-                    }
+                    
+ }
+ .songContextMenu(song)
+}
                 }
             }
         }

@@ -320,3 +320,45 @@ extension View {
         modifier(MusicGlow(active: active, bands: bands, radius: radius))
     }
 }
+
+
+/// Right-click menu for a song anywhere in the app: add it to a playlist or delete it from Ensemble.
+struct SongContextMenu: ViewModifier {
+    let song: Song
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var player: PlayerService
+    @EnvironmentObject private var master: MasterStore
+    @State private var confirmDelete = false
+
+    func body(content: Content) -> some View {
+        content
+            .contextMenu {
+                Menu("Add to Playlist") {
+                    ForEach(library.playlists) { playlist in
+                        Button(playlist.name) { library.add(song.id, toPlaylist: playlist.id) }
+                    }
+                    if !library.playlists.isEmpty { Divider() }
+                    Button("New Playlist…") {
+                        let playlist = library.createPlaylist(named: "New Playlist")
+                        library.add(song.id, toPlaylist: playlist.id)
+                    }
+                }
+                Divider()
+                Button("Delete from Ensemble…", role: .destructive) { confirmDelete = true }
+            }
+            .alert("Delete this song?", isPresented: $confirmDelete) {
+                Button("Delete", role: .destructive) {
+                    player.stopIfNeeded(removed: [song.id])
+                    library.delete([song.id])
+                    master.forget([song.id])
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("\"\(song.displayName)\" will be removed from Ensemble and all playlists. Your original file is not touched.")
+            }
+    }
+}
+
+extension View {
+    func songContextMenu(_ song: Song) -> some View { modifier(SongContextMenu(song: song)) }
+}

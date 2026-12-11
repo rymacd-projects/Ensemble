@@ -152,6 +152,7 @@ struct UploadView: View {
                         .padding(20)
                 }
                 ForEach(library.songs) { song in
+ Group {
                     let selected = selectedSongs.contains(song.id)
                     Button {
                         if selected { selectedSongs.remove(song.id) } else { selectedSongs.insert(song.id) }
@@ -190,7 +191,10 @@ struct UploadView: View {
                     .simultaneousGesture(TapGesture(count: 2).onEnded {
                         player.play(song, in: library.songs)
                     })
-                }
+                
+ }
+ .songContextMenu(song)
+}
             }
         }
         .frame(maxHeight: .infinity)

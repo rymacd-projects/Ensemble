@@ -13,6 +13,7 @@ struct PlayerBar: View {
             HStack(spacing: 12) {
                 if let song {
                     PlayableArt(song: song, queue: [song], size: 54, radius: 8)
+                        .songContextMenu(song)
                 } else {
                     ArtView(song: nil, size: 54, radius: 8)
                 }
