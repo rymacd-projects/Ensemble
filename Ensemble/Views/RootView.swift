@@ -291,7 +291,6 @@ struct SidebarView: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(selected ? Theme.textPrimary : Theme.textSecondary)
-        .help(title)
         // Pops up a little under the mouse and settles back when it leaves.
         .scaleEffect(hoveredTab == key ? 1.05 : 1.0)
         .offset(y: hoveredTab == key ? -2 : 0)
