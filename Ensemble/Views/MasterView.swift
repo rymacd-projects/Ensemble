@@ -171,7 +171,6 @@ struct MasterView: View {
                             .padding(.horizontal, 16)
                             .padding(.vertical, 6)
                             .background(master.selectedID == song.id ? Theme.blue.opacity(0.28) : .clear)
-                            .musicGlow(active: song.id == player.currentID, bands: 0..<48, radius: 8)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -323,18 +322,16 @@ struct MasterView: View {
                     enhancedCard(summary)
                 }
 
-                liveCard(report: report, song: song)
-
-                scoreCard(score, title: song != nil && song?.id == player.currentID ? "WHOLE SONG" : nil)
-
+                // Live and whole-song scores sit side by side in one row.
                 HStack(alignment: .top, spacing: 16) {
-                    miniScore("Mix", score.mix, "Balance, stereo image, movement",
-                              help: "MIX: how well the sounds sit together. It looks at the tonal balance from bass to treble, the stereo width and image, and how much the song moves and breathes.")
-                    miniScore("Master", score.master, "Loudness, peaks, dynamics",
-                              help: "MASTER: the final polish. It looks at loudness (LUFS), the highest peak level (dB) and the dynamics (PLR), plus any clipping. A streaming-ready master is loud enough without distorting or sounding crushed.")
+                    liveCard(report: report, song: song)
+                    scoreCard(score, title: "WHOLE SONG")
                 }
+                .fixedSize(horizontal: false, vertical: true)
 
-                graphCard("Frequency balance", "The line is your song. The shaded band is where released music sits. While it plays, the bright line is what you're hearing right now.") {
+                miniRow(report: report, score: score, song: song)
+
+                graphCard("Frequency balance", "The line is your song. The shaded band is where released music sits. While it plays, the bright line is what you're hearing right now.", glows: true) {
                     liveWrap(songID != nil && songID == player.currentID) { time in
                         FrequencyGraph(report: report, library: comparison,
                                        live: time.flatMap { MasterScorer.liveReport(from: report, at: $0) })
@@ -381,36 +378,35 @@ struct MasterView: View {
     private func scoreCard(_ score: MasterScore, title: String? = nil) -> some View {
         let stars = MasterScorer.stars(score.overall)
         let color = MasterScorer.color(forStars: stars)
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 10) {
             if let title {
                 Text(title)
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Theme.textSecondary)
             }
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(String(format: "%.1f", stars))
-                    .font(.system(size: 54, weight: .heavy).monospacedDigit())
+                    .font(.system(size: 44, weight: .heavy).monospacedDigit())
                     .foregroundStyle(color)
                 Text("/ 5")
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Theme.textSecondary)
-                Spacer()
-                Text(score.verdict.title)
-                    .font(.system(size: 15, weight: .bold))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(Capsule().fill(color.opacity(0.22)))
-                    .foregroundStyle(color)
+                Spacer(minLength: 4)
+                StarsView(stars: stars, size: 22)
             }
-            StarsView(stars: stars, size: 30)
+            Text(score.verdict.title)
+                .font(.system(size: 13, weight: .bold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(color.opacity(0.22)))
+                .foregroundStyle(color)
             Text(score.verdict.detail)
-                .font(.system(size: 13))
+                .font(.system(size: 11))
                 .foregroundStyle(Theme.textSecondary)
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .glassPanel(radius: 16)
-        .musicGlow(active: glowing, bands: 0..<48, radius: 16)
     }
 
     /// Live score while the song plays: it follows what's playing right now (about the last 10 seconds).
@@ -434,10 +430,6 @@ struct MasterView: View {
                                 .font(.system(size: 11).monospacedDigit())
                                 .foregroundStyle(Theme.textSecondary)
                             Spacer()
-                            Text(String(format: "Mix %.1f · Master %.1f",
-                                        MasterScorer.stars(score.mix), MasterScorer.stars(score.master)))
-                                .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(Theme.textSecondary)
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text(String(format: "%.1f", stars))
@@ -445,7 +437,7 @@ struct MasterView: View {
                                 .foregroundStyle(color)
                             Text("/ 5").font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(Theme.textSecondary)
-                            Spacer()
+                            Spacer(minLength: 4)
                             StarsView(stars: stars, size: 22)
                         }
                         Text("What you're hearing right now (the last 10 seconds).")
@@ -453,18 +445,28 @@ struct MasterView: View {
                             .foregroundStyle(Theme.textSecondary)
                     }
                     .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .glassPanel(radius: 16)
-                    .musicGlow(active: true, bands: 4..<30, radius: 16)
                 }
             }
         } else if let song {
-            Button {
-                player.play(song, in: library.songs)
-            } label: {
-                Label("Play this song to hear its score live", systemImage: "play.fill")
+            VStack(alignment: .leading, spacing: 12) {
+                Text("LIVE")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Theme.cyan)
+                Text("Play the song to see its score update as you listen.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.textSecondary)
+                Button {
+                    player.play(song, in: library.songs)
+                } label: {
+                    Label("Play", systemImage: "play.fill")
+                }
+                .buttonStyle(GhostButtonStyle())
             }
-            .buttonStyle(GhostButtonStyle())
+            .padding(16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .glassPanel(radius: 16)
         }
     }
 
@@ -478,28 +480,64 @@ struct MasterView: View {
         }
     }
 
-    private func miniScore(_ title: String, _ score: Double, _ caption: String, help: String) -> some View {
-        let value = MasterScorer.stars(score)
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(title).font(.system(size: 14, weight: .semibold))
-                Spacer()
-                Text(String(format: "%.1f", value))
-                    .font(.system(size: 18, weight: .bold).monospacedDigit())
-                    .foregroundStyle(MasterScorer.color(forStars: value))
+    /// The Mix and Master cards. While the song plays, each shows LIVE and WHOLE SONG side by side.
+    @ViewBuilder
+    private func miniRow(report: MasterReport, score: MasterScore, song: Song?) -> some View {
+        let mixHelp = "MIX: how well the sounds sit together. It looks at the tonal balance from bass to treble, the stereo width and image, and how much the song moves and breathes."
+        let masterHelp = "MASTER: the final polish. It looks at loudness (LUFS), the highest peak level (dB) and the dynamics (PLR), plus any clipping. A streaming-ready master is loud enough without distorting or sounding crushed."
+        if let song, song.id == player.currentID {
+            TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                let live = MasterScorer.liveReport(from: report, at: player.liveTime()).map { MasterScorer.score($0) }
+                HStack(alignment: .top, spacing: 16) {
+                    miniScore("Mix", whole: score.mix, live: live?.mix,
+                              caption: "Balance, stereo image, movement", help: mixHelp)
+                    miniScore("Master", whole: score.master, live: live?.master,
+                              caption: "Loudness, peaks, dynamics", help: masterHelp)
+                }
             }
-            StarsView(stars: value, size: 14)
+        } else {
+            HStack(alignment: .top, spacing: 16) {
+                miniScore("Mix", whole: score.mix, live: nil,
+                          caption: "Balance, stereo image, movement", help: mixHelp)
+                miniScore("Master", whole: score.master, live: nil,
+                          caption: "Loudness, peaks, dynamics", help: masterHelp)
+            }
+        }
+    }
+
+    private func miniColumn(_ label: String, _ score: Double) -> some View {
+        let value = MasterScorer.stars(score)
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(Theme.textSecondary)
+            Text(String(format: "%.1f", value))
+                .font(.system(size: 22, weight: .bold).monospacedDigit())
+                .foregroundStyle(MasterScorer.color(forStars: value))
+            StarsView(stars: value, size: 13)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func miniScore(_ title: String, whole: Double, live: Double?,
+                           caption: String, help: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.system(size: 14, weight: .semibold))
+            HStack(alignment: .top, spacing: 12) {
+                if let live { miniColumn("LIVE", live) }
+                miniColumn("WHOLE SONG", whole)
+            }
             Text(caption).font(.system(size: 11)).foregroundStyle(Theme.textSecondary)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassPanel(radius: 14)
-        .musicGlow(active: glowing, bands: title == "Mix" ? 0..<24 : 24..<48, radius: 14)
         .help(help)
     }
 
     private func graphCard<Content: View>(_ title: String, _ caption: String,
                                           bands: Range<Int> = 0..<48,
+                                          glows: Bool = false,
                                           @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.system(size: 14, weight: .semibold))
@@ -509,7 +547,7 @@ struct MasterView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassPanel(radius: 14)
-        .musicGlow(active: glowing, bands: bands, radius: 14)
+        .musicGlow(active: glowing && glows, bands: bands, radius: 14)
     }
 
     private func metrics(_ r: MasterReport) -> some View {
@@ -539,7 +577,6 @@ struct MasterView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .glassPanel(radius: 12)
-                .musicGlow(active: glowing, bands: (index * 8)..<(index * 8 + 8), radius: 12)
                 .help(item.2)
             }
         }
