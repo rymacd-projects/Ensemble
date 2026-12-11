@@ -341,7 +341,7 @@ struct MasterView: View {
                                        live: time.flatMap { MasterScorer.liveReport(from: report, at: $0) })
                     }
                 }
-                graphCard("Loudness through the song", "Short-term loudness. The shaded zone is where most releases sit (-14 to -8 LUFS).") {
+                graphCard("Loudness through the song", "Short-term loudness. The shaded zone is where most releases sit (-14 to -8 LUFS).", glows: true) {
                     liveWrap(songID != nil && songID == player.currentID) { time in
                         LoudnessGraph(report: report,
                                       playhead: time.map { report.duration > 0 ? min(1, max(0, $0 / report.duration)) : 0 })
@@ -425,8 +425,7 @@ struct MasterView: View {
                     let color = MasterScorer.color(forStars: stars)
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 8) {
-                            Circle().fill(player.isPlaying ? Theme.cyan : Theme.textSecondary)
-                                .frame(width: 9, height: 9)
+                            PulsingDot(active: player.isPlaying)
                             Text(player.isPlaying ? "LIVE" : "PAUSED")
                                 .font(.system(size: 11, weight: .bold))
                                 .foregroundStyle(Theme.cyan)
@@ -536,7 +535,7 @@ struct MasterView: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassPanel(radius: 14)
-        .help(help)
+        .hoverHint(help, radius: 14)
     }
 
     private func graphCard<Content: View>(_ title: String, _ caption: String,
@@ -581,7 +580,7 @@ struct MasterView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .glassPanel(radius: 12)
-                .help(item.2)
+                .hoverHint(item.2, radius: 12)
             }
         }
     }
@@ -827,5 +826,71 @@ struct LoudnessGraph: View {
             }
         }
         .frame(height: 140)
+    }
+}
+
+
+/// The LIVE light: pulses while the song plays, still when paused.
+private struct PulsingDot: View {
+    let active: Bool
+    @State private var big = false
+
+    var body: some View {
+        Circle()
+            .fill(active ? Theme.cyan : Theme.textSecondary)
+            .frame(width: 9, height: 9)
+            .scaleEffect(active && big ? 1.5 : 1.0)
+            .opacity(active && big ? 0.55 : 1.0)
+            .shadow(color: active ? Theme.cyan.opacity(0.8) : .clear, radius: active && big ? 6 : 1)
+            .onAppear {
+                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { big = true }
+            }
+    }
+}
+
+/// Hover help for the Master tab: highlights the area under the mouse and shows the explanation
+/// right away (the system tooltip waits about a second).
+private struct HoverHint: ViewModifier {
+    let text: String
+    let radius: CGFloat
+    @State private var hovering = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(
+                RoundedRectangle(cornerRadius: radius)
+                    .fill(Theme.cyan.opacity(hovering ? 0.08 : 0))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: radius)
+                            .strokeBorder(Theme.cyan.opacity(hovering ? 0.9 : 0), lineWidth: 1.5)
+                    )
+                    .allowsHitTesting(false)
+            )
+            .overlay(alignment: .top) {
+                if hovering {
+                    Text(text)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.textPrimary)
+                        .multilineTextAlignment(.leading)
+                        .padding(10)
+                        .frame(width: 280, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.93)))
+                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.cyan.opacity(0.6), lineWidth: 1))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .alignmentGuide(.top) { d in d[.bottom] + 6 }
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
+            .zIndex(hovering ? 10 : 0)
+            .onHover { inside in
+                withAnimation(.easeOut(duration: 0.12)) { hovering = inside }
+            }
+    }
+}
+
+private extension View {
+    func hoverHint(_ text: String, radius: CGFloat) -> some View {
+        modifier(HoverHint(text: text, radius: radius))
     }
 }
