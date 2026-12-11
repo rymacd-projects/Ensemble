@@ -655,15 +655,27 @@ struct FrequencyGraph: View {
 
     private let low = -26.0
     private let high = 10.0
+    /// Space at each side for the first and last points; the lines and shading run on to the edges.
+    private static let margin: CGFloat = 14
 
     var body: some View {
         VStack(spacing: 4) {
             Canvas { context, size in
                 let count = 10
-                func x(_ i: Int) -> CGFloat { (CGFloat(i) + 0.5) / CGFloat(count) * size.width }
+                func x(_ i: Int) -> CGFloat {
+                    Self.margin + CGFloat(i) / CGFloat(count - 1) * (size.width - 2 * Self.margin)
+                }
                 func y(_ db: Double) -> CGFloat {
                     let t = (min(max(db, low), high) - low) / (high - low)
                     return size.height * (1 - CGFloat(t))
+                }
+                /// A line through the points that also runs flat out to the left and right edges.
+                func edgeLine(_ n: Int, _ value: (Int) -> Double) -> Path {
+                    var path = Path()
+                    path.move(to: CGPoint(x: 0, y: y(value(0))))
+                    for i in 0..<n { path.addLine(to: CGPoint(x: x(i), y: y(value(i)))) }
+                    path.addLine(to: CGPoint(x: size.width, y: y(value(n - 1))))
+                    return path
                 }
 
                 // Grid
@@ -675,37 +687,28 @@ struct FrequencyGraph: View {
                 }
 
                 // Where released music sits
-                var band = Path()
-                for i in 0..<count {
-                    let p = CGPoint(x: x(i), y: y(MasterScorer.targetBands[i] + MasterScorer.tolerance[i]))
-                    if i == 0 { band.move(to: p) } else { band.addLine(to: p) }
-                }
+                var band = edgeLine(count) { MasterScorer.targetBands[$0] + MasterScorer.tolerance[$0] }
+                func lower(_ i: Int) -> Double { MasterScorer.targetBands[i] - MasterScorer.tolerance[i] }
+                band.addLine(to: CGPoint(x: size.width, y: y(lower(count - 1))))
                 for i in stride(from: count - 1, through: 0, by: -1) {
-                    band.addLine(to: CGPoint(x: x(i), y: y(MasterScorer.targetBands[i] - MasterScorer.tolerance[i])))
+                    band.addLine(to: CGPoint(x: x(i), y: y(lower(i))))
                 }
+                band.addLine(to: CGPoint(x: 0, y: y(lower(0))))
                 band.closeSubpath()
                 context.fill(band, with: .color(Theme.blue.opacity(0.30)))
 
                 // Your library's average sound
                 if let library, library.averageBands.count == count {
-                    var avg = Path()
-                    for i in 0..<count {
-                        let p = CGPoint(x: x(i), y: y(library.averageBands[i]))
-                        if i == 0 { avg.move(to: p) } else { avg.addLine(to: p) }
-                    }
+                    let avg = edgeLine(count) { library.averageBands[$0] }
                     context.stroke(avg, with: .color(.white.opacity(0.5)),
                                    style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
                 }
 
                 // This song
-                var curve = Path()
-                for i in 0..<min(count, report.bandDB.count) {
-                    let p = CGPoint(x: x(i), y: y(report.bandDB[i]))
-                    if i == 0 { curve.move(to: p) } else { curve.addLine(to: p) }
-                }
+                let curve = edgeLine(min(count, report.bandDB.count)) { report.bandDB[$0] }
                 var fill = curve
-                fill.addLine(to: CGPoint(x: x(count - 1), y: size.height))
-                fill.addLine(to: CGPoint(x: x(0), y: size.height))
+                fill.addLine(to: CGPoint(x: size.width, y: size.height))
+                fill.addLine(to: CGPoint(x: 0, y: size.height))
                 fill.closeSubpath()
                 context.fill(fill, with: .linearGradient(
                     Gradient(colors: [Theme.cyan.opacity(0.35), Theme.blue.opacity(0.05)]),
@@ -721,11 +724,7 @@ struct FrequencyGraph: View {
 
                 // What's playing right now
                 if let live {
-                    var now = Path()
-                    for i in 0..<min(count, live.bandDB.count) {
-                        let p = CGPoint(x: x(i), y: y(live.bandDB[i]))
-                        if i == 0 { now.move(to: p) } else { now.addLine(to: p) }
-                    }
+                    let now = edgeLine(min(count, live.bandDB.count)) { live.bandDB[$0] }
                     context.stroke(now, with: .color(.white), lineWidth: 3)
                     for i in 0..<min(count, live.bandDB.count) {
                         let p = CGPoint(x: x(i), y: y(live.bandDB[i]))
@@ -736,14 +735,16 @@ struct FrequencyGraph: View {
             }
             .frame(height: 170)
 
-            HStack(spacing: 0) {
-                ForEach(MasterAnalyzer.bandLabels, id: \.self) { label in
+            GeometryReader { geo in
+                ForEach(Array(MasterAnalyzer.bandLabels.enumerated()), id: \.offset) { index, label in
+                    let fraction = CGFloat(index) / CGFloat(MasterAnalyzer.bandLabels.count - 1)
                     Text(label)
                         .font(.system(size: 10))
                         .foregroundStyle(Theme.textSecondary)
-                        .frame(maxWidth: .infinity)
+                        .position(x: Self.margin + fraction * (geo.size.width - 2 * Self.margin), y: 7)
                 }
             }
+            .frame(height: 14)
             HStack(spacing: 14) {
                 legend(Theme.cyan, "This song")
                 legend(Theme.blue.opacity(0.7), "Typical released music")
