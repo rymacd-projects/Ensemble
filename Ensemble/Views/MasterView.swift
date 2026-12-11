@@ -877,26 +877,32 @@ private struct PulsingDot: View {
     }
 }
 
-/// Hover help for the Master tab: highlights the area under the mouse and shows the explanation
-/// right away (the system tooltip waits about a second).
+/// Hover help for the Master tab. The area lights up in the theme color the moment the mouse
+/// arrives (brightest for about a second), and a short explanation appears just below it after a
+/// brief pause.
 private struct HoverHint: ViewModifier {
     let text: String
     let radius: CGFloat
     @State private var hovering = false
+    @State private var strong = false
+    @State private var showHint = false
+    @State private var token = 0
 
     func body(content: Content) -> some View {
         content
             .overlay(
                 RoundedRectangle(cornerRadius: radius)
-                    .fill(Theme.cyan.opacity(hovering ? 0.08 : 0))
+                    .fill(Theme.cyan.opacity(strong ? 0.22 : (hovering ? 0.07 : 0)))
                     .overlay(
                         RoundedRectangle(cornerRadius: radius)
-                            .strokeBorder(Theme.cyan.opacity(hovering ? 0.9 : 0), lineWidth: 1.5)
+                            .strokeBorder(Theme.cyan.opacity(strong ? 1.0 : (hovering ? 0.6 : 0)),
+                                          lineWidth: strong ? 2 : 1.5)
                     )
+                    .shadow(color: Theme.cyan.opacity(strong ? 0.6 : 0), radius: 10)
                     .allowsHitTesting(false)
             )
             .overlay(alignment: .bottom) {
-                if hovering {
+                if showHint {
                     Text(text)
                         .font(.system(size: 11))
                         .foregroundStyle(Theme.textPrimary)
@@ -913,7 +919,30 @@ private struct HoverHint: ViewModifier {
             }
             .zIndex(hovering ? 10 : 0)
             .onHover { inside in
-                withAnimation(.easeOut(duration: 0.12)) { hovering = inside }
+                token += 1
+                let mine = token
+                if inside {
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        hovering = true
+                        strong = true
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                        if token == mine && hovering {
+                            withAnimation(.easeOut(duration: 0.15)) { showHint = true }
+                        }
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                        if token == mine {
+                            withAnimation(.easeInOut(duration: 0.5)) { strong = false }
+                        }
+                    }
+                } else {
+                    withAnimation(.easeOut(duration: 0.12)) {
+                        hovering = false
+                        strong = false
+                        showHint = false
+                    }
+                }
             }
     }
 }
