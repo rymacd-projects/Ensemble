@@ -247,6 +247,17 @@ struct MasterView: View {
         .glassPanel(radius: 14)
     }
 
+    /// Clicking or dragging the loudness graph: start the song if needed, then jump to that spot.
+    private func scrub(_ song: Song, to fraction: Double, duration: Double) {
+        let target = min(1, max(0, fraction)) * duration
+        if player.currentID != song.id {
+            player.play(song, in: library.songs)
+        } else if !player.isPlaying {
+            player.togglePlay()
+        }
+        player.seek(to: target)
+    }
+
     private func analyzing(_ name: String) -> some View {
         VStack(spacing: 14) {
             ProgressView()
@@ -341,10 +352,13 @@ struct MasterView: View {
                                        live: time.flatMap { MasterScorer.liveReport(from: report, at: $0) })
                     }
                 }
-                graphCard("Loudness through the song", "Short-term loudness. The shaded zone is where most releases sit (-14 to -8 LUFS).", glows: true) {
+                graphCard("Loudness through the song", "Short-term loudness. The shaded zone is where most releases sit (-14 to -8 LUFS). Click or drag along it to jump through the song and hear that part.", glows: true) {
                     liveWrap(songID != nil && songID == player.currentID) { time in
                         LoudnessGraph(report: report,
-                                      playhead: time.map { report.duration > 0 ? min(1, max(0, $0 / report.duration)) : 0 })
+                                      playhead: time.map { report.duration > 0 ? min(1, max(0, $0 / report.duration)) : 0 },
+                                      onScrub: song == nil ? nil : { fraction in
+                                          if let song { scrub(song, to: fraction, duration: report.duration) }
+                                      })
                     }
                 }
 
@@ -770,6 +784,8 @@ struct FrequencyGraph: View {
 struct LoudnessGraph: View {
     let report: MasterReport
     var playhead: Double? = nil
+    /// Called with 0...1 when you click or drag across the graph (jumps to that part of the song).
+    var onScrub: ((Double) -> Void)? = nil
 
     private let low = -30.0
     private let high = -4.0
@@ -826,6 +842,19 @@ struct LoudnessGraph: View {
             }
         }
         .frame(height: 140)
+        .overlay(
+            GeometryReader { geo in
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { drag in
+                                guard geo.size.width > 0 else { return }
+                                onScrub?(Double(drag.location.x / geo.size.width))
+                            }
+                    )
+            }
+        )
     }
 }
 

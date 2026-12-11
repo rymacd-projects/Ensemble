@@ -99,7 +99,8 @@ struct PlayerBar: View {
         .background(
             ZStack {
                 LinearGradient(colors: [Theme.panel, Theme.background], startPoint: .top, endPoint: .bottom)
-                WaveBackground(isPlaying: player.isPlaying, spectrum: player.spectrum, player: player)
+                WaveBackground(isPlaying: player.isPlaying, spectrum: player.spectrum, player: player,
+                               songID: player.currentID)
                     .allowsHitTesting(false)
             }
         )
@@ -112,45 +113,79 @@ struct PlayerBar: View {
     }
 }
 
-/// Soft, translucent bars behind the player bar. Each bar stays in place and rises and falls
-/// with one pitch band of the music that is playing (low notes on the left, high on the right).
+/// The song drawn across the bottom bar. Every column is one moment of the song; the columns rise
+/// from the bottom edge (left to right) when a song starts, stand as tall as the music is loud at
+/// that moment, and then drop away behind the playhead as the song plays out.
 struct WaveBackground: View {
     let isPlaying: Bool
     let spectrum: SpectrumData?
     let player: PlayerService
+    let songID: UUID?
+
+    @State private var startedAt = Date()
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isPlaying)) { _ in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isPlaying && riseDone)) { timeline in
             let time = player.liveTime()
+            let rise = min(1, max(0, timeline.date.timeIntervalSince(startedAt) / 1.3))
             Canvas { context, size in
                 let barWidth: CGFloat = 3
                 let step: CGFloat = 7
                 let count = max(2, Int(size.width / step))
-                let midY = size.height / 2
-                let gradient = Gradient(colors: [Theme.cyan.opacity(0.28), Theme.blue.opacity(0.12)])
-                let shading = GraphicsContext.Shading.linearGradient(
-                    gradient,
-                    startPoint: CGPoint(x: 0, y: 0),
-                    endPoint: CGPoint(x: size.width, y: 0))
+                let upcoming = GraphicsContext.Shading.linearGradient(
+                    Gradient(colors: [Theme.blue.opacity(0.30), Theme.cyan.opacity(0.34)]),
+                    startPoint: CGPoint(x: 0, y: size.height), endPoint: CGPoint(x: 0, y: 0))
+                let played = GraphicsContext.Shading.color(Theme.blue.opacity(0.20))
+                let head = GraphicsContext.Shading.color(Theme.cyan.opacity(0.85))
+
+                var total = 0.0
+                if let spectrum { total = Double(spectrum.frameCount) / spectrum.fps }
+                let progress = total > 0 ? min(1, max(0, time / total)) : 0
 
                 for i in 0..<count {
+                    let f = Double(i) / Double(count - 1)
                     var level: CGFloat = 0
-                    if let spectrum {
-                        let position = Double(i) / Double(count - 1) * Double(spectrum.bands - 1)
-                        let low = Int(position)
-                        let high = min(low + 1, spectrum.bands - 1)
-                        let blend = Float(position - Double(low))
-                        let a = spectrum.level(at: time, band: low)
-                        let b = spectrum.level(at: time, band: high)
-                        level = CGFloat(a + (b - a) * blend)
+                    if let spectrum, total > 0 {
+                        // Loudness of this part of the song, averaged over the pitch bands.
+                        let t = f * total
+                        var sum: Float = 0
+                        var used: Float = 0
+                        var band = 0
+                        while band < spectrum.bands {
+                            sum += spectrum.level(at: t, band: band)
+                            used += 1
+                            band += 4
+                        }
+                        level = CGFloat(min(1, sum / max(used, 1) * 1.6))
                     }
-                    // A thin resting line, growing to about half the bar's height at the loudest.
-                    let height = 4 + level * size.height * 0.5
-                    let rect = CGRect(x: CGFloat(i) * step, y: midY - height / 2,
-                                      width: barWidth, height: height)
+                    var height = 4 + level * size.height * 0.85
+
+                    // Rising in from the bottom when the song starts.
+                    let grow = min(1, max(0, (rise * 1.6 - f) / 0.6))
+                    height = 3 + (height - 3) * CGFloat(grow)
+
+                    // Dropping away once the playhead has passed.
+                    let behind = progress - f
+                    var shading = upcoming
+                    if behind > 0 {
+                        let drop = min(1, behind / 0.06)
+                        height = 3 + (height - 3) * CGFloat(1 - 0.85 * drop)
+                        shading = played
+                    }
+                    if abs(behind) < 0.006 {
+                        shading = head
+                        height = max(height, 6)
+                    }
+
+                    let x = CGFloat(i) * step
+                    let rect = CGRect(x: x, y: size.height - height, width: barWidth, height: height)
                     context.fill(Path(roundedRect: rect, cornerRadius: barWidth / 2), with: shading)
                 }
             }
         }
+        .onAppear { startedAt = Date() }
+        .onChange(of: songID) { _, _ in startedAt = Date() }
     }
+
+    private var riseDone: Bool { Date().timeIntervalSince(startedAt) > 1.4 }
 }
