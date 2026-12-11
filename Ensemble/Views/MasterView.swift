@@ -866,18 +866,18 @@ private struct HoverHint: ViewModifier {
                     )
                     .allowsHitTesting(false)
             )
-            .overlay(alignment: .top) {
+            .overlay(alignment: .bottom) {
                 if hovering {
                     Text(text)
-                        .font(.system(size: 12))
+                        .font(.system(size: 11))
                         .foregroundStyle(Theme.textPrimary)
                         .multilineTextAlignment(.leading)
-                        .padding(10)
-                        .frame(width: 280, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.93)))
-                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.cyan.opacity(0.6), lineWidth: 1))
+                        .padding(8)
+                        .frame(width: 220, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.93)))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.cyan.opacity(0.6), lineWidth: 1))
                         .fixedSize(horizontal: false, vertical: true)
-                        .alignmentGuide(.top) { d in d[.bottom] + 6 }
+                        .alignmentGuide(.bottom) { d in d[.top] - 6 }
                         .allowsHitTesting(false)
                         .transition(.opacity)
                 }
