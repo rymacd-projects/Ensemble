@@ -165,6 +165,29 @@ struct LibraryView: View {
 
     // MARK: - Header
 
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Theme.textSecondary)
+            TextField("Search", text: $search)
+                .textFieldStyle(.plain)
+                .frame(width: 140)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .glassPanel(radius: 20)
+    }
+
+    private func importButton(compact: Bool) -> some View {
+        Button { library.showImporter = true } label: {
+            if compact {
+                Image(systemName: "plus")
+            } else {
+                Label("Import", systemImage: "plus")
+            }
+        }
+        .buttonStyle(GhostButtonStyle())
+    }
+
     private func header(_ songs: [Song]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Spacer().frame(height: 22)
@@ -188,20 +211,15 @@ struct LibraryView: View {
                     }
                 }
                 Spacer(minLength: 8)
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.textSecondary)
-                    TextField("Search", text: $search)
-                        .textFieldStyle(.plain)
-                        .frame(width: 140)
+                // Search and Import: full, then Search shrinks away and Import keeps its icon,
+                // then both disappear until the window is wide enough again.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 16) { searchField; importButton(compact: false) }
+                    HStack(spacing: 16) { importButton(compact: false) }
+                    importButton(compact: true)
+                    Color.clear.frame(width: 0, height: 0)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .glassPanel(radius: 20)
-
-                Button { library.showImporter = true } label: {
-                    Label("Import", systemImage: "plus")
-                }
-                .buttonStyle(GhostButtonStyle())
+                .layoutPriority(1)
             }
 
             HStack(spacing: 12) {

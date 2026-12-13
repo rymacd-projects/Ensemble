@@ -296,40 +296,10 @@ struct MasterView: View {
                             .foregroundStyle(Theme.textSecondary)
                             .lineLimit(1)
                     }
-                    Spacer()
+                    .frame(minWidth: 110, alignment: .leading)
+                    Spacer(minLength: 8)
                     if let song {
-                        let busy = master.enhancing.contains(song.id)
-                        if song.originalAudioFile != nil {
-                            Button {
-                                master.revert(song, library: library)
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "arrow.uturn.backward")
-                                    Text("Revert to Original")
-                                }
-                            }
-                            .buttonStyle(PrimaryButtonStyle())
-                            .help("Switch this song back to your original, unenhanced audio.")
-                        } else {
-                            Button {
-                                master.enhance(song, library: library)
-                            } label: {
-                                HStack(spacing: 6) {
-                                    if busy {
-                                        ProgressView().controlSize(.small)
-                                    } else {
-                                        Image(systemName: "wand.and.stars")
-                                    }
-                                    Text(busy ? "Enhancing…" : "Enhance")
-                                }
-                            }
-                            .buttonStyle(PrimaryButtonStyle())
-                            .disabled(busy)
-                            .help("Master this song: fix the tonal balance, raise the loudness and limit the peaks. Your original is kept, and you can revert any time.")
-                        }
-
-                        Button("Re-check") { master.analyze(song, force: true) }
-                            .buttonStyle(GhostButtonStyle())
+                        headerButtons(song).layoutPriority(1)
                     }
                 }
 
@@ -393,22 +363,66 @@ struct MasterView: View {
         }
     }
 
-    /// Icon plus text for the header buttons; when there isn't room, just the icon stays.
-    private func actionLabel(_ icon: String, _ text: String, busy: Bool = false) -> some View {
-        let symbol = Group {
+    /// Enhance / Revert and Re-check. As the space shrinks: icon and text, then icons only, then
+    /// the buttons disappear until there is room again.
+    private func headerButtons(_ song: Song) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                enhanceButton(song, compact: false)
+                recheckButton(song, compact: false)
+            }
+            HStack(spacing: 8) {
+                enhanceButton(song, compact: true)
+                recheckButton(song, compact: true)
+            }
+            Color.clear.frame(width: 0, height: 0)
+        }
+    }
+
+    private func buttonLabel(_ icon: String, _ text: String, compact: Bool, busy: Bool = false) -> some View {
+        HStack(spacing: 6) {
             if busy {
                 ProgressView().controlSize(.small)
             } else {
                 Image(systemName: icon)
             }
-        }
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) {
-                symbol
+            if !compact {
                 Text(text).lineLimit(1).fixedSize()
             }
-            symbol
         }
+    }
+
+    @ViewBuilder
+    private func enhanceButton(_ song: Song, compact: Bool) -> some View {
+        let busy = master.enhancing.contains(song.id)
+        if song.originalAudioFile != nil {
+            Button {
+                master.revert(song, library: library)
+            } label: {
+                buttonLabel("arrow.uturn.backward", "Revert to Original", compact: compact)
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .help("Switch this song back to your original, unenhanced audio.")
+        } else {
+            Button {
+                master.enhance(song, library: library)
+            } label: {
+                buttonLabel("wand.and.stars", busy ? "Enhancing…" : "Enhance", compact: compact, busy: busy)
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(busy)
+            .help("Master this song: fix the tonal balance, raise the loudness and limit the peaks. Your original is kept, and you can revert any time.")
+        }
+    }
+
+    private func recheckButton(_ song: Song, compact: Bool) -> some View {
+        Button {
+            master.analyze(song, force: true)
+        } label: {
+            buttonLabel("arrow.counterclockwise.circle", "Re-check", compact: compact)
+        }
+        .buttonStyle(PrimaryButtonStyle())
+        .help("Measure this song again and refresh its score.")
     }
 
     /// The big number with its stars. When the window gets narrow the stars move under the number
