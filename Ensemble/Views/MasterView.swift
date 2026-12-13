@@ -393,6 +393,24 @@ struct MasterView: View {
         }
     }
 
+    /// Icon plus text for the header buttons; when there isn't room, just the icon stays.
+    private func actionLabel(_ icon: String, _ text: String, busy: Bool = false) -> some View {
+        let symbol = Group {
+            if busy {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: icon)
+            }
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                symbol
+                Text(text).lineLimit(1).fixedSize()
+            }
+            symbol
+        }
+    }
+
     /// The big number with its stars. When the window gets narrow the stars move under the number
     /// (and shrink a little) instead of the number breaking apart.
     private func scoreHeader(_ stars: Double, color: Color) -> some View {
