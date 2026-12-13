@@ -419,7 +419,7 @@ struct MasterView: View {
         Button {
             master.analyze(song, force: true)
         } label: {
-            buttonLabel("arrow.counterclockwise.circle", "Re-check", compact: compact)
+            buttonLabel("arrow.counterclockwise", "Re-check", compact: compact)
         }
         .buttonStyle(PrimaryButtonStyle())
         .help("Measure this song again and refresh its score.")
