@@ -268,6 +268,8 @@ struct PaneDivider: View {
                     width = abs(width - defaultWidth) < 1 && collapseBelow != nil ? minWidth : defaultWidth
                 }
             }
+            // Runs up through the (hidden) title bar so the line reaches the very top of the window.
+            .ignoresSafeArea(.container, edges: .top)
             .zIndex(1)
             .help("Drag to resize. Double-click to reset.")
     }

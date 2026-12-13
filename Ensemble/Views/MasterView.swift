@@ -393,6 +393,38 @@ struct MasterView: View {
         }
     }
 
+    /// The big number with its stars. When the window gets narrow the stars move under the number
+    /// (and shrink a little) instead of the number breaking apart.
+    private func scoreHeader(_ stars: Double, color: Color) -> some View {
+        let number = HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(String(format: "%.1f", stars))
+                .font(.system(size: 44, weight: .heavy).monospacedDigit())
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .fixedSize()
+            Text("/ 5")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 8) {
+                number
+                Spacer(minLength: 4)
+                StarsView(stars: stars, size: 22)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                number
+                StarsView(stars: stars, size: 22)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                number
+                StarsView(stars: stars, size: 16)
+            }
+        }
+    }
+
     private func scoreCard(_ score: MasterScore, title: String? = nil) -> some View {
         let stars = MasterScorer.stars(score.overall)
         let color = MasterScorer.color(forStars: stars)
@@ -402,18 +434,11 @@ struct MasterView: View {
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Theme.textSecondary)
             }
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(String(format: "%.1f", stars))
-                    .font(.system(size: 44, weight: .heavy).monospacedDigit())
-                    .foregroundStyle(color)
-                Text("/ 5")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Theme.textSecondary)
-                Spacer(minLength: 4)
-                StarsView(stars: stars, size: 22)
-            }
+            scoreHeader(stars, color: color)
             Text(score.verdict.title)
                 .font(.system(size: 13, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(Capsule().fill(color.opacity(0.22)))
@@ -448,15 +473,7 @@ struct MasterView: View {
                                 .foregroundStyle(Theme.textSecondary)
                             Spacer()
                         }
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text(String(format: "%.1f", stars))
-                                .font(.system(size: 44, weight: .heavy).monospacedDigit())
-                                .foregroundStyle(color)
-                            Text("/ 5").font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(Theme.textSecondary)
-                            Spacer(minLength: 4)
-                            StarsView(stars: stars, size: 22)
-                        }
+                        scoreHeader(stars, color: color)
                         Text("What you're hearing right now (the last 10 seconds).")
                             .font(.system(size: 11))
                             .foregroundStyle(Theme.textSecondary)
@@ -531,6 +548,8 @@ struct MasterView: View {
             Text(String(format: "%.1f", value))
                 .font(.system(size: 22, weight: .bold).monospacedDigit())
                 .foregroundStyle(MasterScorer.color(forStars: value))
+                .lineLimit(1)
+                .fixedSize()
             StarsView(stars: value, size: 13)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -540,9 +559,15 @@ struct MasterView: View {
                            caption: String, help: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.system(size: 14, weight: .semibold))
-            HStack(alignment: .top, spacing: 12) {
-                if let live { miniColumn("LIVE", live) }
-                miniColumn("WHOLE SONG", whole)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 12) {
+                    if let live { miniColumn("LIVE", live) }
+                    miniColumn("WHOLE SONG", whole)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    if let live { miniColumn("LIVE", live) }
+                    miniColumn("WHOLE SONG", whole)
+                }
             }
             Text(caption).font(.system(size: 11)).foregroundStyle(Theme.textSecondary)
         }
