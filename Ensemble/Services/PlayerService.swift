@@ -293,18 +293,15 @@ final class PlayerService: ObservableObject {
     private func installKeyMonitor() {
         // A click inside a text field (Search, a title being edited) lets Space type again.
         mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
-            MainActor.assumeIsolated {
-                guard let self else { return event }
-                var inField = false
-                if let hit = event.window?.contentView?.superview?.hitTest(event.locationInWindow) {
-                    var view: NSView? = hit
-                    while let current = view {
-                        if current is NSTextField || current is NSText { inField = true; break }
-                        view = current.superview
-                    }
+            var inField = false
+            if let hit = event.window?.contentView?.superview?.hitTest(event.locationInWindow) {
+                var view: NSView? = hit
+                while let current = view {
+                    if current is NSTextField || current is NSText { inField = true; break }
+                    view = current.superview
                 }
-                self.textFieldArmed = inField
             }
+            MainActor.assumeIsolated { self?.textFieldArmed = inField }
             return event
         }
         let center = NotificationCenter.default
