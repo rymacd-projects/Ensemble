@@ -48,6 +48,12 @@ final class PlayerService: ObservableObject {
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
     private var keyMonitor: Any?
+    private var mouseMonitor: Any?
+    private var activationObservers: [NSObjectProtocol] = []
+    /// True once you've clicked into a text field (like Search) since the app came back to the front.
+    /// Until then Space always means pause/play, even if a text field still holds focus.
+    private var textFieldArmed = false
+    private var nowPlayingTitle = "Ensemble"
 
     init() {
         player.volume = Float(volume)
@@ -61,6 +67,7 @@ final class PlayerService: ObservableObject {
         }
         configureRemoteCommands()
         installKeyMonitor()
+        claimMediaKeys()
     }
 
     // MARK: - Playing flag (so the background updater never interrupts music)
@@ -124,6 +131,7 @@ final class PlayerService: ObservableObject {
         guard currentID != nil else { return }
         if isPlaying { player.pause() } else { player.play() }
         isPlaying.toggle()
+        updateNowPlaying()
     }
 
     /// Enter key: start the current song again from 0:00.
@@ -132,6 +140,7 @@ final class PlayerService: ObservableObject {
         seek(to: 0)
         player.play()
         isPlaying = true
+        updateNowPlaying()
     }
 
     func next() { advance(automatic: false) }
@@ -158,6 +167,7 @@ final class PlayerService: ObservableObject {
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
                     toleranceBefore: .zero, toleranceAfter: .zero)
         currentTime = target
+        updateNowPlaying()
     }
 
     /// Call when songs are deleted so the player never points at a missing file.
@@ -242,10 +252,28 @@ final class PlayerService: ObservableObject {
         player.play()
         isPlaying = true
 
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
-            MPMediaItemPropertyTitle: song.displayName,
-            MPMediaItemPropertyPlaybackDuration: song.duration
+        nowPlayingTitle = song.displayName
+        updateNowPlaying()
+    }
+
+    /// Tells macOS what Ensemble is playing. This is what makes the keyboard's play/pause, next and
+    /// previous keys (and the menu bar / Control Center player) control Ensemble instead of Music.
+    private func updateNowPlaying() {
+        let center = MPNowPlayingInfoCenter.default()
+        center.nowPlayingInfo = [
+            MPMediaItemPropertyTitle: nowPlayingTitle,
+            MPMediaItemPropertyArtist: "Ensemble",
+            MPMediaItemPropertyPlaybackDuration: duration,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: liveTime(),
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
         ]
+        center.playbackState = isPlaying ? .playing : .paused
+    }
+
+    /// Becomes the "now playing" app as soon as Ensemble opens, so the media keys come here even
+    /// before a song has been started (otherwise macOS hands them to the Music app).
+    private func claimMediaKeys() {
+        updateNowPlaying()
     }
 
     private func songEnded() {
@@ -263,6 +291,30 @@ final class PlayerService: ObservableObject {
     /// Left/Right = jump 5 seconds, Up/Down = move the selection, Cmd+Left/Right = previous/next,
     /// Cmd+Up/Down = volume. Ignored while you're typing in a text field.
     private func installKeyMonitor() {
+        // A click inside a text field (Search, a title being edited) lets Space type again.
+        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self else { return event }
+                var inField = false
+                if let hit = event.window?.contentView?.superview?.hitTest(event.locationInWindow) {
+                    var view: NSView? = hit
+                    while let current = view {
+                        if current is NSTextField || current is NSText { inField = true; break }
+                        view = current.superview
+                    }
+                }
+                self.textFieldArmed = inField
+            }
+            return event
+        }
+        let center = NotificationCenter.default
+        let reset: (Notification) -> Void = { [weak self] _ in
+            MainActor.assumeIsolated { self?.textFieldArmed = false }
+        }
+        activationObservers = [
+            center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main, using: reset),
+            center.addObserver(forName: NSWindow.didDeminiaturizeNotification, object: nil, queue: .main, using: reset)
+        ]
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             MainActor.assumeIsolated {
                 guard let self else { return event }
@@ -270,14 +322,31 @@ final class PlayerService: ObservableObject {
                 // upload browser), alerts, or file panels, where Space/Return mean something else.
                 guard let window = NSApp.keyWindow,
                       !(window is NSPanel), !window.isSheet, window.attachedSheet == nil else { return event }
-                if window.firstResponder is NSText { return event }
                 let blocked = event.modifierFlags.intersection([.command, .option, .control])
+                if window.firstResponder is NSText {
+                    // After the app comes back (for example from the Dock) a text field such as
+                    // Search can still hold focus. Space then pauses/plays instead of typing.
+                    if event.keyCode == 49, blocked.isEmpty, !self.textFieldArmed {
+                        window.makeFirstResponder(nil)
+                        self.spaceBar()
+                        return nil
+                    }
+                    return event
+                }
                 if blocked == .command {
                     switch event.keyCode {
                     case 124: self.next(); return nil
                     case 123: self.previous(); return nil
                     case 126: self.volume = min(1, self.volume + 0.1); return nil
                     case 125: self.volume = max(0, self.volume - 0.1); return nil
+                    default: return event
+                    }
+                }
+                if blocked == [.command, .option] {
+                    // Same as Music: Option-Command-Right / Left skip ahead / back.
+                    switch event.keyCode {
+                    case 124: self.seek(to: self.currentTime + 10); return nil
+                    case 123: self.seek(to: self.currentTime - 10); return nil
                     default: return event
                     }
                 }
@@ -297,8 +366,19 @@ final class PlayerService: ObservableObject {
 
     private func configureRemoteCommands() {
         let center = MPRemoteCommandCenter.shared()
+        for command in [center.playCommand, center.pauseCommand, center.togglePlayPauseCommand,
+                        center.nextTrackCommand, center.previousTrackCommand,
+                        center.changePlaybackPositionCommand] {
+            command.isEnabled = true
+        }
+        center.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            let position = event.positionTime
+            MainActor.assumeIsolated { self?.seek(to: position) }
+            return .success
+        }
         center.playCommand.addTarget { [weak self] _ in
-            MainActor.assumeIsolated { if let self, !self.isPlaying { self.togglePlay() } }
+            MainActor.assumeIsolated { if let self, !self.isPlaying { self.spaceBar() } }
             return .success
         }
         center.pauseCommand.addTarget { [weak self] _ in
@@ -306,7 +386,7 @@ final class PlayerService: ObservableObject {
             return .success
         }
         center.togglePlayPauseCommand.addTarget { [weak self] _ in
-            MainActor.assumeIsolated { self?.togglePlay() }
+            MainActor.assumeIsolated { self?.spaceBar() }
             return .success
         }
         center.nextTrackCommand.addTarget { [weak self] _ in

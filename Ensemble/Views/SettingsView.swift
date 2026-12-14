@@ -1,10 +1,12 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @State private var apiKey = Keychain.get(NameGenerator.keyAccount) ?? ""
     @ObservedObject private var themes = ThemeStore.shared
     @AppStorage(BounceWatcher.autoplayKey) private var bounceAutoplay = true
+    @State private var defaultStatus = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -61,6 +63,23 @@ struct SettingsView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 6) {
+                Text("Default music app").font(.headline)
+                Text("Open music files (WAV, MP3, AIFF, M4A, FLAC) with Ensemble from Finder. The keyboard's play, pause, next and previous keys already control Ensemble while it is open. macOS asks you to confirm each file type.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.textSecondary)
+                Button("Make Ensemble the default for music files") {
+                    Task { await makeDefaultForMusic() }
+                }
+                if !defaultStatus.isEmpty {
+                    Text(defaultStatus)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.textSecondary)
+                }
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 6) {
                 Text("Your library").font(.headline)
                 Button("Show Ensemble's data folder in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([Paths.base])
@@ -71,5 +90,25 @@ struct SettingsView: View {
         .padding(24)
         .frame(width: 480, height: 580)
         .background(Theme.background)
+    }
+}
+
+extension SettingsView {
+    @MainActor
+    func makeDefaultForMusic() async {
+        let types: [UTType] = [.wav, .mp3, .aiff, .mpeg4Audio,
+                               UTType("com.apple.m4a-audio"), UTType("org.xiph.flac")].compactMap { $0 }
+        var done = 0
+        for type in types {
+            do {
+                try await NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpenContentType: type)
+                done += 1
+            } catch {
+                continue
+            }
+        }
+        defaultStatus = done == types.count
+            ? "Done. Ensemble now opens music files."
+            : "Ensemble is now the default for \(done) of \(types.count) file types. Skipped types stay with their current app."
     }
 }

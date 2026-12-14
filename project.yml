@@ -40,4 +40,17 @@ targets:
         CFBundleName: Ensemble
         LSApplicationCategoryType: public.app-category.music
         LSMinimumSystemVersion: "14.0"
+        # Lets Ensemble be chosen (and set) as the app that opens music files.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Audio
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Default
+            LSItemContentTypes:
+              - public.audio
+              - public.mp3
+              - com.microsoft.waveform-audio
+              - public.aiff-audio
+              - public.mpeg-4-audio
+              - com.apple.m4a-audio
+              - org.xiph.flac
         NSHumanReadableCopyright: "Ensemble"

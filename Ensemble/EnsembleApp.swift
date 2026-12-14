@@ -1,7 +1,22 @@
 import SwiftUI
 
+/// Receives audio files opened from Finder ("Open With" or double-click) once Ensemble is the default.
+final class EnsembleAppDelegate: NSObject, NSApplicationDelegate {
+    static var pending: [URL] = []
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        Self.pending.append(contentsOf: urls)
+        NotificationCenter.default.post(name: .ensembleOpenFiles, object: nil)
+    }
+}
+
+extension Notification.Name {
+    static let ensembleOpenFiles = Notification.Name("ensembleOpenFiles")
+}
+
 @main
 struct EnsembleApp: App {
+    @NSApplicationDelegateAdaptor(EnsembleAppDelegate.self) private var appDelegate
     @StateObject private var library = LibraryStore()
     @StateObject private var player = PlayerService()
     @StateObject private var uploader = UploadService()
@@ -25,7 +40,13 @@ struct EnsembleApp: App {
                 .environmentObject(canvasStore)
                 .frame(minWidth: 900, minHeight: 600)
                 .preferredColorScheme(.dark)
-                .onAppear { bounce.start(library: library, player: player) }
+                .onAppear {
+                    bounce.start(library: library, player: player)
+                    openPendingFiles()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .ensembleOpenFiles)) { _ in
+                    openPendingFiles()
+                }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                     library.saveNow()
                 }
@@ -37,6 +58,16 @@ struct EnsembleApp: App {
                     .keyboardShortcut("o")
                 Button("Show Bounce Folder (Ableton Exports)") { BounceWatcher.showInFinder() }
                     .keyboardShortcut("b", modifiers: [.command, .shift])
+            }
+            CommandMenu("Playback") {
+                Button("Play / Pause") { player.spaceBar() }
+                Button("Next Song") { player.next() }
+                Button("Previous Song") { player.previous() }
+                Divider()
+                Button("Shuffle") { player.shuffle.toggle() }
+                    .keyboardShortcut("s", modifiers: .command)
+                Button("Repeat") { player.repeatMode = player.repeatMode == .off ? .all : (player.repeatMode == .all ? .one : .off) }
+                    .keyboardShortcut("r", modifiers: .command)
             }
             CommandMenu("Theme") {
                 Picker("Theme", selection: $themes.selectedID) {
@@ -53,6 +84,16 @@ struct EnsembleApp: App {
         Settings {
             SettingsView()
                 .preferredColorScheme(.dark)
+        }
+    }
+
+    private func openPendingFiles() {
+        let urls = EnsembleAppDelegate.pending
+        EnsembleAppDelegate.pending = []
+        guard !urls.isEmpty else { return }
+        Task { @MainActor in
+            await library.importFiles(urls)
+            if let first = library.songs.first { player.play(first, in: library.songs) }
         }
     }
 }
