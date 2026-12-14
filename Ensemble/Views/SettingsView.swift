@@ -101,7 +101,7 @@ extension SettingsView {
         var done = 0
         for type in types {
             do {
-                try await NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpenContentType: type)
+                try await NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpen: type)
                 done += 1
             } catch {
                 continue
