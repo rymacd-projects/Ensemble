@@ -89,6 +89,8 @@ struct SidebarView: View {
     @State private var newPlaylistName = ""
     @State private var renaming: Playlist?
     @State private var renameText = ""
+    @State private var sortedAZ = false
+    @State private var deleting: Playlist?
     @State private var dropTarget: UUID?
     @State private var navDropTarget: Destination?
     @State private var draggingTab: String?
@@ -177,9 +179,19 @@ struct SidebarView: View {
 
             HStack {
                 if !compact {
-                    Text("PLAYLISTS")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Theme.textSecondary)
+                    Button { sortedAZ.toggle() } label: {
+                        HStack(spacing: 6) {
+                            Text("PLAYLISTS")
+                                .font(.system(size: 15, weight: .bold))
+                            if sortedAZ {
+                                Image(systemName: "arrow.down")
+                                    .font(.system(size: 11, weight: .bold))
+                            }
+                        }
+                        .foregroundStyle(Theme.cyan)
+                    }
+                    .buttonStyle(.plain)
+                    .help(sortedAZ ? "Sorted A to Z. Click for your original order." : "Click to sort A to Z")
                     Spacer()
                 }
                 Button {
@@ -200,7 +212,9 @@ struct SidebarView: View {
 
             ScrollView {
                 VStack(spacing: 2) {
-                    ForEach(library.playlists) { playlist in
+                    ForEach(sortedAZ
+                            ? library.playlists.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+                            : library.playlists) { playlist in
                         playlistRow(playlist)
                     }
                     if library.playlists.isEmpty && !compact {
@@ -213,9 +227,28 @@ struct SidebarView: View {
                 }
                 .padding(.horizontal, 10)
             }
+            .contextMenu {
+                Button("New Playlist…") {
+                    newPlaylistName = ""
+                    showNewPlaylist = true
+                }
+            }
             Spacer(minLength: 0)
         }
         .background(Theme.sidebar)
+        .alert("Are you sure?", isPresented: Binding(get: { deleting != nil },
+                                                      set: { if !$0 { deleting = nil } })) {
+            Button("Yes", role: .destructive) {
+                if let p = deleting {
+                    if destination == .playlist(p.id) { destination = .library }
+                    library.deletePlaylist(p.id)
+                }
+                deleting = nil
+            }
+            Button("No", role: .cancel) { deleting = nil }
+        } message: {
+            Text("Delete the playlist \"\(deleting?.name ?? "")\"? Your songs stay in the library.")
+        }
         .alert("New Playlist", isPresented: $showNewPlaylist) {
             TextField("Name", text: $newPlaylistName)
             Button("Create") {
@@ -403,9 +436,8 @@ struct SidebarView: View {
                 renameText = playlist.name
                 renaming = playlist
             }
-            Button("Delete Playlist", role: .destructive) {
-                if destination == target { destination = .library }
-                library.deletePlaylist(playlist.id)
+            Button("Delete Playlist…", role: .destructive) {
+                deleting = playlist
             }
         }
     }

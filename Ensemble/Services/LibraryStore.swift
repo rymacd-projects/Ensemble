@@ -330,7 +330,7 @@ final class LibraryStore: ObservableObject {
     @discardableResult
     func createPlaylist(named name: String) -> Playlist {
         let playlist = Playlist(name: name.isEmpty ? "New Playlist" : name)
-        playlists.append(playlist)
+        playlists.insert(playlist, at: 0)   // newest playlist on top
         scheduleSave()
         return playlist
     }

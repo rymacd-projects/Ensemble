@@ -51,3 +51,4 @@ This Linux workspace cannot compile Swift. After any change, push to GitHub and 
 ## Buttons and resizing
 - Every action button is `Button { } label: { ActionLabel("Title", icon: "sf.symbol") }.buttonStyle(PrimaryButtonStyle())`. `ActionLabel` shows icon + text and collapses to icon only (tooltip = title) via `ViewThatFits`; buttons never disappear. `GhostButtonStyle` is now an alias of `PrimaryButtonStyle` (same size, theme gradient); do not add new styles. Master header buttons keep their own `buttonLabel`.
 - Window minimum is 800x560. Master/Samples list panes and the Cover Art inspector measure the pane width (`paneSpace`) and clamp their width so the detail pane keeps at least ~520pt (inspector: gallery ~420pt), so text never piles up.
+- Sidebar playlists: new ones insert at the top; the PLAYLISTS heading toggles an A-Z view (display only, `sortedAZ`); right-click blank space = New Playlist, right-click a playlist = Rename / Delete (Yes/No alert).
