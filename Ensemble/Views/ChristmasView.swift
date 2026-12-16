@@ -66,14 +66,15 @@ struct SnowfallView: View {
     }()
     private static let socket = Path(CGRect(x: -2.0, y: 0, width: 4.0, height: 3.4))
 
-    private static let dropSpacing = 74.0
-    private static let lengths: [Double] = [150, 92, 126, 68, 140, 104]
+    private static let dropSpacing = 42.0
+    private static let lengths: [Double] = [88, 54, 74, 40, 82, 60]
+    private static let bulbScale = 0.68
     private static let warm = Color(red: 1.0, green: 0.93, blue: 0.70)
 
     /// Height of the main wire: a very gentle sag between drops.
     private static func wireY(_ x: Double) -> Double {
         let u = x.truncatingRemainder(dividingBy: 220) / 220
-        return 5 + 4 * sin(.pi * u)
+        return 1.5 + 2 * sin(.pi * u)
     }
 
     private static func layout(width: Double) -> (drops: [Drop], bulbs: [Bulb]) {
@@ -85,12 +86,12 @@ struct SnowfallView: View {
             let top = wireY(x)
             let length = lengths[i % lengths.count]
             drops.append(Drop(x: x, top: top, length: length))
-            var y = top + 20
+            var y = top + 13
             var k = i   // vary which side the first bulb leans to
-            while y < top + length - 16 {
+            while y < top + length - 11 {
                 let side = k % 2 == 0 ? 1.0 : -1.0
                 bulbs.append(Bulb(base: CGPoint(x: x, y: y), angle: side * 1.1))
-                y += 34
+                y += 21
                 k += 1
             }
             bulbs.append(Bulb(base: CGPoint(x: x, y: top + length), angle: 0))
@@ -120,9 +121,9 @@ struct SnowfallView: View {
                 }
                 for wire in [main, strands] {
                     context.stroke(wire, with: .color(wireColor.opacity(0.92)),
-                                   style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+                                   style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
                     context.stroke(wire, with: .color(Color(red: 0.72, green: 0.70, blue: 0.66).opacity(0.8)),
-                                   style: StrokeStyle(lineWidth: 1.6, lineCap: .butt, dash: [1.6, 2.4]))
+                                   style: StrokeStyle(lineWidth: 1.1, lineCap: .butt, dash: [1.2, 1.8]))
                 }
 
                 // The bulbs: warm glow behind, white socket, warm glass with a gentle flicker.
@@ -131,6 +132,7 @@ struct SnowfallView: View {
                     var c = context
                     c.translateBy(x: b.base.x, y: b.base.y)
                     c.rotate(by: .radians(-b.angle))
+                    c.scaleBy(x: Self.bulbScale, y: Self.bulbScale)
                     for (radius, alpha) in [(13.0, 0.10), (8.0, 0.18)] {
                         c.fill(Path(ellipseIn: CGRect(x: -radius, y: 7 - radius, width: radius * 2, height: radius * 2)),
                                with: .color(Self.warm.opacity(alpha * twinkle)))
@@ -141,13 +143,14 @@ struct SnowfallView: View {
                            with: .color(.white.opacity(0.9 * twinkle)))
                 }
 
-                // Snow: each flake leaves from a bulb and falls to the bottom of the window.
+                // Snow: each flake starts at the top edge, in line with a drop strand, and falls to the bottom of the window.
                 guard !bulbs.isEmpty else { return }
                 for f in flakes {
                     let progress = ((t * f.speed) / size.height + f.offset).truncatingRemainder(dividingBy: 1)
                     let origin = bulbs[min(bulbs.count - 1, Int(f.x * Double(bulbs.count)))]
-                    let startX = origin.base.x + sin(origin.angle) * 9
-                    let startY = origin.base.y + cos(origin.angle) * 9
+                    // Flakes begin at the very top edge of the window, above the lights' columns.
+                    let startX = origin.base.x
+                    let startY = 0.0
                     let y = startY + progress * (size.height - startY)
                     let x = startX + sin(t * 0.7 + f.phase) * 14 * min(1, progress * 6)
                     let fade = min(1, progress / 0.04) * (progress < 0.82 ? 1.0 : max(0, (1 - progress) / 0.18))
