@@ -108,8 +108,9 @@ struct LibraryView: View {
                     }
             }
         }
-        .onDrop(of: [.fileURL], delegate: LibraryDropDelegate(library: library,
+        .onDrop(of: DropLoader.types, delegate: LibraryDropDelegate(library: library,
                                                               selected: selection,
+                                                              playlistID: playlistID,
                                                               targeted: $dropTargeted))
         .alert("Delete this song?", isPresented: Binding(get: { songToDelete != nil },
                                                           set: { if !$0 { songToDelete = nil } })) {
@@ -153,7 +154,7 @@ struct LibraryView: View {
                     .fill(endDropTargeted ? Theme.cyan : Color.clear)
                     .frame(height: endDropTargeted ? 3 : 48)
                     .contentShape(Rectangle())
-                    .onDrop(of: [.plainText],
+                    .onDrop(of: [.plainText] + DropLoader.types,
                             delegate: EndDropDelegate(playlistID: playlistID,
                                                       canReorder: canReorder,
                                                       library: library,
@@ -577,7 +578,7 @@ struct SongRow: View {
                 .background(Capsule().fill(Theme.blue))
                 .foregroundStyle(.white)
         })
-        .onDrop(of: [.plainText, .fileURL],
+        .onDrop(of: [.plainText] + DropLoader.types,
                 delegate: RowDropDelegate(songID: song.id, playlistID: playlistID,
                                           canReorder: canReorder, library: library,
                                           targeted: $dropTargeted))

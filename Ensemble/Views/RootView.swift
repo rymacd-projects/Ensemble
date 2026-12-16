@@ -357,10 +357,18 @@ struct SidebarView: View {
             )
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.cyan, lineWidth: 2))
         }
-        .onDrop(of: [.plainText], isTargeted: Binding(
+        .onDrop(of: [.plainText] + DropLoader.types, isTargeted: Binding(
             get: { navDropTarget == target },
             set: { navDropTarget = $0 ? target : (navDropTarget == target ? nil : navDropTarget) }
         )) { providers in
+            // Files dropped on "Your Music" are added to the library.
+            if target == .library,
+               providers.contains(where: { p in DropLoader.types.contains { p.hasItemConformingToTypeIdentifier($0.identifier) } }) {
+                DropLoader.fileURLs(from: providers) { urls in
+                    Task { await library.handleDrop(urls, target: nil) }
+                }
+                return true
+            }
             guard let provider = providers.first else { return false }
             _ = provider.loadObject(ofClass: NSString.self) { object, _ in
                 guard let text = object as? String else { return }
@@ -420,10 +428,17 @@ struct SidebarView: View {
         .buttonStyle(.plain)
         .foregroundStyle(selected ? Theme.textPrimary : Theme.textSecondary)
         .help(playlist.name)
-        .onDrop(of: [.plainText], isTargeted: Binding(
+        .onDrop(of: [.plainText] + DropLoader.types, isTargeted: Binding(
             get: { dropTarget == playlist.id },
             set: { dropTarget = $0 ? playlist.id : (dropTarget == playlist.id ? nil : dropTarget) }
         )) { providers in
+            // Files from the Desktop, Finder or another player: import them and add them all to this playlist.
+            if providers.contains(where: { p in DropLoader.types.contains { p.hasItemConformingToTypeIdentifier($0.identifier) } }) {
+                DropLoader.fileURLs(from: providers) { urls in
+                    Task { await library.handleDrop(urls, target: nil, playlist: playlist.id) }
+                }
+                return true
+            }
             guard let provider = providers.first else { return false }
             _ = provider.loadObject(ofClass: NSString.self) { object, _ in
                 guard let text = object as? String, let songID = UUID(uuidString: text) else { return }

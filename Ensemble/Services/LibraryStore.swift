@@ -86,21 +86,42 @@ final class LibraryStore: ObservableObject {
     // MARK: - Import
 
     /// Imports audio files (and folders of them). Images are ignored here.
-    func importFiles(_ urls: [URL]) async {
+    /// - `playlist`: also add every imported song to that playlist (they always stay in the library too).
+    /// - `before`: land just above this song (in the playlist when `playlist` is set, else in the library).
+    /// - `toEnd`: land at the very bottom instead of the top.
+    /// Songs keep the order they were dropped in.
+    func importFiles(_ urls: [URL], playlist: UUID? = nil, before: UUID? = nil, toEnd: Bool = false) async {
         var failed: [String] = []
-        var insertAt = 0   // newest songs go to the top, keeping the order they were dropped in
+        var made: [Song] = []
         for url in expand(urls) {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             guard Self.audioExtensions.contains(url.pathExtension.lowercased()) else { continue }
             do {
-                let song = try await makeSong(from: url)
-                songs.insert(song, at: insertAt)
-                insertAt += 1
-                analyze(song.id)
+                made.append(try await makeSong(from: url))
             } catch {
                 failed.append(url.lastPathComponent)
             }
+        }
+        if !made.isEmpty {
+            // Where the new songs land in the library (the main list).
+            var libraryIndex = 0
+            if playlist == nil {
+                if let before, let i = songs.firstIndex(where: { $0.id == before }) { libraryIndex = i }
+                else if toEnd { libraryIndex = songs.count }
+            }
+            songs.insert(contentsOf: made, at: libraryIndex)
+            // And in the playlist, if the drop was onto one.
+            if let playlist, let p = playlists.firstIndex(where: { $0.id == playlist }) {
+                var ids = playlists[p].songIDs
+                var at = 0
+                if let before, let i = ids.firstIndex(of: before) { at = i }
+                else if toEnd { at = ids.count }
+                let fresh = made.map(\.id).filter { !ids.contains($0) }
+                ids.insert(contentsOf: fresh, at: at)
+                playlists[p].songIDs = ids
+            }
+            for song in made { analyze(song.id) }
         }
         scheduleSave()
         if !failed.isEmpty { message = "Couldn't import: " + failed.joined(separator: ", ") }
@@ -148,7 +169,7 @@ final class LibraryStore: ObservableObject {
     }
 
     /// Handles files dropped onto the app: images become `target`'s cover art, audio is imported.
-    func handleDrop(_ urls: [URL], target: UUID?) async {
+    func handleDrop(_ urls: [URL], target: UUID?, playlist: UUID? = nil, before: UUID? = nil, toEnd: Bool = false) async {
         let images = urls.filter { Self.imageExtensions.contains($0.pathExtension.lowercased()) }
         let others = urls.filter { !Self.imageExtensions.contains($0.pathExtension.lowercased()) }
         if let image = images.first {
@@ -158,7 +179,7 @@ final class LibraryStore: ObservableObject {
                 message = "Drop a picture onto a song (or select a song first) to set its cover art."
             }
         }
-        if !others.isEmpty { await importFiles(others) }
+        if !others.isEmpty { await importFiles(others, playlist: playlist, before: before, toEnd: toEnd) }
     }
 
     private func expand(_ urls: [URL]) -> [URL] {

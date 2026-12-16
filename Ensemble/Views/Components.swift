@@ -114,11 +114,30 @@ struct ScrubBar: View {
 // MARK: - Drag and drop helpers
 
 enum DropLoader {
-    /// Reads file URLs out of dropped items (from Finder, for example).
+    /// What counts as files coming from outside the app (Finder, the Desktop, Apple Music...).
+    static let types: [UTType] = [.fileURL, .audio]
+
+    /// Reads file URLs out of dropped items (from Finder, for example). Items that only offer
+    /// audio data (some players) are copied to a temporary file first.
     static func fileURLs(from providers: [NSItemProvider], completion: @escaping ([URL]) -> Void) {
         var urls: [URL] = []
         let lock = NSLock()
         let group = DispatchGroup()
+        for provider in providers where !provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
+            && provider.hasItemConformingToTypeIdentifier(UTType.audio.identifier) {
+            group.enter()
+            provider.loadFileRepresentation(forTypeIdentifier: UTType.audio.identifier) { url, _ in
+                if let url {
+                    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                    let copy = dir.appendingPathComponent(url.lastPathComponent)
+                    if (try? FileManager.default.copyItem(at: url, to: copy)) != nil {
+                        lock.lock(); urls.append(copy); lock.unlock()
+                    }
+                }
+                group.leave()
+            }
+        }
         for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
             group.enter()
             provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
@@ -148,7 +167,7 @@ struct RowDropDelegate: DropDelegate {
     @Binding var targeted: Bool
 
     func validateDrop(info: DropInfo) -> Bool {
-        info.hasItemsConforming(to: [.fileURL]) || (canReorder && info.hasItemsConforming(to: [.plainText]))
+        info.hasItemsConforming(to: DropLoader.types) || (canReorder && info.hasItemsConforming(to: [.plainText]))
     }
 
     func dropEntered(info: DropInfo) {
@@ -159,9 +178,10 @@ struct RowDropDelegate: DropDelegate {
 
     func performDrop(info: DropInfo) -> Bool {
         targeted = false
-        if info.hasItemsConforming(to: [.fileURL]) {
-            DropLoader.fileURLs(from: info.itemProviders(for: [.fileURL])) { urls in
-                Task { await library.handleDrop(urls, target: songID) }
+        if info.hasItemsConforming(to: DropLoader.types) {
+            DropLoader.fileURLs(from: info.itemProviders(for: DropLoader.types)) { urls in
+                // Lands just above the row it was dropped on (and joins the playlist if one is open).
+                Task { await library.handleDrop(urls, target: songID, playlist: playlistID, before: songID) }
             }
             return true
         }
@@ -182,7 +202,7 @@ struct EndDropDelegate: DropDelegate {
     @Binding var targeted: Bool
 
     func validateDrop(info: DropInfo) -> Bool {
-        canReorder && info.hasItemsConforming(to: [.plainText])
+        info.hasItemsConforming(to: DropLoader.types) || (canReorder && info.hasItemsConforming(to: [.plainText]))
     }
 
     func dropEntered(info: DropInfo) { targeted = true }
@@ -190,6 +210,13 @@ struct EndDropDelegate: DropDelegate {
 
     func performDrop(info: DropInfo) -> Bool {
         targeted = false
+        if info.hasItemsConforming(to: DropLoader.types) {
+            DropLoader.fileURLs(from: info.itemProviders(for: DropLoader.types)) { urls in
+                Task { await library.handleDrop(urls, target: nil, playlist: playlistID, toEnd: true) }
+            }
+            return true
+        }
+        guard canReorder else { return false }
         guard let provider = info.itemProviders(for: [.plainText]).first else { return false }
         _ = provider.loadObject(ofClass: NSString.self) { object, _ in
             guard let text = object as? String, let dragged = UUID(uuidString: text) else { return }
@@ -203,16 +230,17 @@ struct EndDropDelegate: DropDelegate {
 struct LibraryDropDelegate: DropDelegate {
     let library: LibraryStore
     let selected: UUID?
+    var playlistID: UUID? = nil
     @Binding var targeted: Bool
 
-    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.fileURL]) }
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: DropLoader.types) }
     func dropEntered(info: DropInfo) { targeted = true }
     func dropExited(info: DropInfo) { targeted = false }
 
     func performDrop(info: DropInfo) -> Bool {
         targeted = false
-        DropLoader.fileURLs(from: info.itemProviders(for: [.fileURL])) { urls in
-            Task { await library.handleDrop(urls, target: selected) }
+        DropLoader.fileURLs(from: info.itemProviders(for: DropLoader.types)) { urls in
+            Task { await library.handleDrop(urls, target: selected, playlist: playlistID) }
         }
         return true
     }
