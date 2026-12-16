@@ -88,7 +88,7 @@ struct PlayerBar: View {
                 Image(systemName: player.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
                     .foregroundStyle(Theme.textSecondary)
                     .frame(width: 20)
-                ScrubBar(value: player.volume, total: 1) { player.volume = $0 }
+                ScrubBar(value: player.volume, total: 1, live: true) { player.volume = $0 }
                     .frame(width: 110)
             }
             .frame(width: 220)

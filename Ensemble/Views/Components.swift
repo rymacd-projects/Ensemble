@@ -69,6 +69,8 @@ struct PlayableArt: View {
 struct ScrubBar: View {
     var value: Double
     var total: Double
+    /// When true, `onSeek` fires continuously while dragging (used for volume), not just on release.
+    var live = false
     var onSeek: (Double) -> Void
 
     @State private var dragFraction: Double?
@@ -97,7 +99,9 @@ struct ScrubBar: View {
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { drag in
-                        dragFraction = min(max(drag.location.x / geo.size.width, 0), 1)
+                        let f = min(max(drag.location.x / geo.size.width, 0), 1)
+                        dragFraction = f
+                        if live { onSeek(f * total) }
                     }
                     .onEnded { drag in
                         let end = min(max(drag.location.x / geo.size.width, 0), 1)
