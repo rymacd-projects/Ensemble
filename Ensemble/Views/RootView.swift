@@ -38,6 +38,9 @@ struct RootView: View {
         }
         .id(themes.selectedID)   // redraw everything in the new colors
         .background(Theme.background)
+        // Christmas: evergreen default text, plus snow, Santa and the sprite on top (clicks pass through).
+        .foregroundStyle(themes.current.christmas ? AnyShapeStyle(Theme.textPrimary) : AnyShapeStyle(.primary))
+        .overlay { if themes.current.christmas { ChristmasOverlay() } }
         .onDrop(of: DropLoader.types, delegate: BringToFrontDropDelegate())
         .onAppear {
             // Lets the background updater close Ensemble safely (it saves first).

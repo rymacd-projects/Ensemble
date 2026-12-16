@@ -76,6 +76,8 @@ struct EnsembleApp: App {
                     ForEach(Palette.reds) { Text($0.name).tag($0.id) }
                     Divider()
                     ForEach(Palette.greens) { Text($0.name).tag($0.id) }
+                    Divider()
+                    ForEach(Palette.festive) { Text("🎄 " + $0.name).tag($0.id) }
                 }
                 .pickerStyle(.inline)
             }

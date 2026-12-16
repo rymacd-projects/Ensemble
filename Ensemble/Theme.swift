@@ -7,12 +7,15 @@ struct Palette: Identifiable {
     let name: String
     let pr, pg, pb: Double   // main accent
     let sr, sg, sb: Double   // lighter companion accent
+    var christmas = false    // red background with evergreen text
 
     var primary: Color { Color(red: pr, green: pg, blue: pb) }
     var secondary: Color { Color(red: sr, green: sg, blue: sb) }
-    var background: Color { tint(0.012, 0.020) }
-    var sidebar: Color { tint(0.020, 0.035) }
-    var panel: Color { tint(0.040, 0.080) }
+    var background: Color { christmas ? Color(red: 0.76, green: 0.10, blue: 0.14) : tint(0.012, 0.020) }
+    var sidebar: Color { christmas ? Color(red: 0.62, green: 0.07, blue: 0.11) : tint(0.020, 0.035) }
+    var panel: Color { christmas ? Color(red: 0.86, green: 0.20, blue: 0.22) : tint(0.040, 0.080) }
+    var text: Color { christmas ? Color(red: 0.02, green: 0.26, blue: 0.10) : .white }
+    var buttonText: Color { christmas ? .white : .black }
 
     private func tint(_ base: Double, _ amount: Double) -> Color {
         Color(red: base + amount * pr, green: base + amount * pg, blue: base + amount * pb)
@@ -39,7 +42,11 @@ struct Palette: Identifiable {
         make("forest", "Forest", (0.10, 0.50, 0.25), (0.50, 0.85, 0.45)),
         make("mint", "Mint", (0.0, 0.80, 0.65), (0.60, 1.0, 0.90))
     ]
-    static let all: [Palette] = blues + reds + greens
+    static let festive: [Palette] = [
+        Palette(id: "christmas", name: "Christmas", pr: 0.07, pg: 0.42, pb: 0.20,
+                sr: 0.02, sg: 0.30, sb: 0.12, christmas: true)
+    ]
+    static let all: [Palette] = blues + reds + greens + festive
 
     static func named(_ id: String) -> Palette {
         all.first { $0.id == id } ?? all[0]
@@ -71,8 +78,9 @@ enum Theme {
     static var panel: Color { palette.panel }
     static var blue: Color { palette.primary }
     static var cyan: Color { palette.secondary }
-    static let textPrimary = Color.white
-    static let textSecondary = Color.white.opacity(0.58)
+    static var textPrimary: Color { palette.text }
+    static var textSecondary: Color { palette.text.opacity(palette.christmas ? 0.72 : 0.58) }
+    static var buttonText: Color { palette.buttonText }
     static var hairline: Color { palette.primary.opacity(0.22) }
 
     static var gradient: LinearGradient {
@@ -108,7 +116,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .background(Capsule().fill(Theme.gradient))
-            .foregroundStyle(.black)
+            .foregroundStyle(Theme.buttonText)
             .opacity(configuration.isPressed ? 0.75 : 1)
     }
 }
