@@ -8,6 +8,8 @@ struct MasterView: View {
     @EnvironmentObject private var player: PlayerService
     @State private var search = ""
     @State private var dropTargeted = false
+    @State private var paneSpace = 800.0
+    private var maxListWidth: Double { max(160, min(520, paneSpace - 16 - 520)) }
     @AppStorage("masterListWidth") private var listWidth = 280.0
 
     private var songs: [Song] {
@@ -46,12 +48,17 @@ struct MasterView: View {
     private var mainBody: some View {
         HStack(spacing: 0) {
             songList
-                .frame(width: listWidth)
+                .frame(width: min(listWidth, maxListWidth))
                 .background(Theme.sidebar.opacity(0.6))
-            PaneDivider(width: $listWidth, minWidth: 160, maxWidth: 520, defaultWidth: 280)
+            PaneDivider(width: $listWidth, minWidth: 160, maxWidth: maxListWidth, defaultWidth: 280)
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .background(GeometryReader { g in
+            Color.clear
+                .onAppear { paneSpace = g.size.width }
+                .onChange(of: g.size.width) { _, w in paneSpace = w }
+        })
         .background(
             LinearGradient(colors: [Theme.blue.opacity(0.20), Theme.background],
                            startPoint: .top, endPoint: .init(x: 0.5, y: 0.35))
@@ -375,7 +382,6 @@ struct MasterView: View {
                 enhanceButton(song, compact: true)
                 recheckButton(song, compact: true)
             }
-            Color.clear.frame(width: 0, height: 0)
         }
     }
 
@@ -526,9 +532,9 @@ struct MasterView: View {
                 Button {
                     player.play(song, in: library.songs)
                 } label: {
-                    Label("Play", systemImage: "play.fill")
+                    ActionLabel("Play", icon: "play.fill")
                 }
-                .buttonStyle(GhostButtonStyle())
+                .buttonStyle(PrimaryButtonStyle())
             }
             .padding(16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

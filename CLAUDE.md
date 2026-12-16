@@ -47,3 +47,7 @@ This Linux workspace cannot compile Swift. After any change, push to GitHub and 
 3. For a downloadable build: bump `MARKETING_VERSION` in `project.yml`, push, then tag `vX.Y.Z`.
 4. On the user's Mac the background updater picks up the new commit within a few minutes, restarts Ensemble on its own, and shows a notification. A green CI run is still the check that it compiles; the updater also refuses to swap in a build that fails locally. Manual update: `Update Ensemble.command` or `scripts/update.sh`.
 5. This workspace cannot close or reopen the user's Mac apps, so never promise to do that directly; the updater does it.
+
+## Buttons and resizing
+- Every action button is `Button { } label: { ActionLabel("Title", icon: "sf.symbol") }.buttonStyle(PrimaryButtonStyle())`. `ActionLabel` shows icon + text and collapses to icon only (tooltip = title) via `ViewThatFits`; buttons never disappear. `GhostButtonStyle` is now an alias of `PrimaryButtonStyle` (same size, theme gradient); do not add new styles. Master header buttons keep their own `buttonLabel`.
+- Window minimum is 800x560. Master/Samples list panes and the Cover Art inspector measure the pane width (`paneSpace`) and clamp their width so the detail pane keeps at least ~520pt (inspector: gallery ~420pt), so text never piles up.

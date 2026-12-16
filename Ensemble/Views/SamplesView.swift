@@ -9,6 +9,8 @@ struct SamplesView: View {
     @State private var search = ""
     @State private var webQuery: String?
     @StateObject private var web = WebController()
+    @State private var paneSpace = 800.0
+    private var maxListWidth: Double { max(160, min(520, paneSpace - 16 - 520)) }
     @AppStorage("samplesListWidth") private var listWidth = 300.0
 
     private var selected: Song? { library.song(selectedID) }
@@ -115,14 +117,19 @@ struct SamplesView: View {
                     }
                 }
             }
-            .frame(width: listWidth)
+            .frame(width: min(listWidth, maxListWidth))
             .background(Theme.sidebar.opacity(0.6))
 
-            PaneDivider(width: $listWidth, minWidth: 160, maxWidth: 520, defaultWidth: 300)
+            PaneDivider(width: $listWidth, minWidth: 160, maxWidth: maxListWidth, defaultWidth: 300)
 
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .background(GeometryReader { g in
+            Color.clear
+                .onAppear { paneSpace = g.size.width }
+                .onChange(of: g.size.width) { _, w in paneSpace = w }
+        })
         .background(
             LinearGradient(colors: [Theme.blue.opacity(0.20), Theme.background],
                            startPoint: .top, endPoint: .init(x: 0.5, y: 0.35))
@@ -153,23 +160,23 @@ struct SamplesView: View {
 
                     HStack(spacing: 10) {
                         if finder.isScanning {
-                            Button("Stop") { finder.cancel() }.buttonStyle(GhostButtonStyle())
+                            Button { finder.cancel() } label: { ActionLabel("Stop", icon: "stop.fill") }.buttonStyle(PrimaryButtonStyle())
                         } else {
                             Button {
                                 finder.scan(song)
                             } label: {
-                                Label("Listen for samples", systemImage: "waveform.badge.magnifyingglass")
+                                ActionLabel("Listen for samples", icon: "waveform.badge.magnifyingglass")
                             }
                             .buttonStyle(PrimaryButtonStyle())
                         }
                         Button {
                             webQuery = song.displayName
-                        } label: { Label("Search WhoSampled", systemImage: "magnifyingglass") }
-                            .buttonStyle(GhostButtonStyle())
+                        } label: { ActionLabel("Search WhoSampled", icon: "magnifyingglass") }
+                            .buttonStyle(PrimaryButtonStyle())
                         Button {
                             SampleLinks.open(SampleLinks.google("\(song.displayName) sample"))
-                        } label: { Label("Search Google", systemImage: "globe") }
-                            .buttonStyle(GhostButtonStyle())
+                        } label: { ActionLabel("Search Google", icon: "globe") }
+                            .buttonStyle(PrimaryButtonStyle())
                     }
 
                     if finder.isScanning {
@@ -223,14 +230,14 @@ struct SamplesView: View {
                                 .foregroundStyle(Theme.textSecondary)
                                 .lineLimit(1)
                             Spacer()
-                            Button { web.goBack() } label: { Image(systemName: "chevron.left") }
-                                .buttonStyle(GhostButtonStyle())
-                            Button { web.reload() } label: { Image(systemName: "arrow.clockwise") }
-                                .buttonStyle(GhostButtonStyle())
-                            Button("Open in browser") {
+                            Button { web.goBack() } label: { ActionLabel("Back", icon: "chevron.left") }
+                                .buttonStyle(PrimaryButtonStyle())
+                            Button { web.reload() } label: { ActionLabel("Reload", icon: "arrow.clockwise") }
+                                .buttonStyle(PrimaryButtonStyle())
+                            Button {
                                 SampleLinks.open(SampleLinks.whoSampled(webQuery ?? song.displayName))
-                            }
-                            .buttonStyle(GhostButtonStyle())
+                            } label: { ActionLabel("Open in browser", icon: "safari") }
+                            .buttonStyle(PrimaryButtonStyle())
                         }
                         WhoSampledWeb(url: SampleLinks.whoSampled(webQuery ?? song.displayName), controller: web)
                             .frame(height: 560)
@@ -273,14 +280,17 @@ struct SamplesView: View {
                     .foregroundStyle(Theme.cyan)
             }
             Spacer()
-            Button("WhoSampled") {
+            Button {
                 webQuery = "\(match.title) \(match.artist)"
-            }.buttonStyle(GhostButtonStyle())
-            Button("Google") {
+            } label: { ActionLabel("WhoSampled", icon: "magnifyingglass") }
+            .buttonStyle(PrimaryButtonStyle())
+            Button {
                 SampleLinks.open(SampleLinks.google("\(match.title) \(match.artist) sample"))
-            }.buttonStyle(GhostButtonStyle())
+            } label: { ActionLabel("Google", icon: "globe") }
+            .buttonStyle(PrimaryButtonStyle())
             if let url = match.appleMusicURL ?? match.shazamURL {
-                Button("Listen") { SampleLinks.open(url) }.buttonStyle(GhostButtonStyle())
+                Button { SampleLinks.open(url) } label: { ActionLabel("Listen", icon: "play.fill") }
+                    .buttonStyle(PrimaryButtonStyle())
             }
         }
         .padding(12)

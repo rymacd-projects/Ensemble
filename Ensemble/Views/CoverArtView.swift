@@ -11,6 +11,8 @@ struct CoverArtView: View {
     @State private var dropTargeted = false
     @State private var focusSongID: UUID?
     @State private var songSearch = ""
+    @State private var paneSpace = 800.0
+    private var maxInspector: Double { max(240, min(520, paneSpace - 16 - 420)) }
     @AppStorage("coverInspectorWidth") private var inspectorWidth = 330.0
 
     private var selected: ArtworkItem? { artwork.item(selectedID) }
@@ -20,12 +22,17 @@ struct CoverArtView: View {
             gallery
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             PaneDivider(width: Binding(get: { inspectorWidth }, set: { inspectorWidth = $0 }),
-                        minWidth: 240, maxWidth: 520, defaultWidth: 330,
+                        minWidth: 240, maxWidth: maxInspector, defaultWidth: 330,
                         invert: true)
             inspector
-                .frame(width: inspectorWidth)
+                .frame(width: min(inspectorWidth, maxInspector))
                 .background(Theme.sidebar.opacity(0.6))
         }
+        .background(GeometryReader { g in
+            Color.clear
+                .onAppear { paneSpace = g.size.width }
+                .onChange(of: g.size.width) { _, w in paneSpace = w }
+        })
         .background(
             LinearGradient(colors: [Theme.blue.opacity(0.20), Theme.background],
                            startPoint: .top, endPoint: .init(x: 0.5, y: 0.35))
@@ -84,7 +91,7 @@ struct CoverArtView: View {
                     Spacer()
                     Button {
                         chooseImages()
-                    } label: { Label("Add Photos", systemImage: "plus") }
+                    } label: { ActionLabel("Add Photos", icon: "plus") }
                         .buttonStyle(PrimaryButtonStyle())
                 }
                 if let focus = library.song(focusSongID) {
@@ -93,7 +100,7 @@ struct CoverArtView: View {
                         Text("Choosing art for \"\(focus.displayName)\". Double-click a picture to use it.")
                             .font(.system(size: 12))
                         Spacer()
-                        Button("Done") { focusSongID = nil }.buttonStyle(GhostButtonStyle())
+                        Button { focusSongID = nil } label: { ActionLabel("Done", icon: "checkmark") }.buttonStyle(PrimaryButtonStyle())
                     }
                     .padding(10)
                     .glassPanel(radius: 10)
@@ -113,7 +120,7 @@ struct CoverArtView: View {
                     Text("JPEG, PNG, HEIC, TIFF, GIF, BMP, WebP and camera RAW all work. Videos don't.\nEach one is saved as a 3000 × 3000 JPEG, ready to upload.")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(Theme.textSecondary)
-                    Button("Add Photos") { chooseImages() }.buttonStyle(PrimaryButtonStyle())
+                    Button { chooseImages() } label: { ActionLabel("Add Photos", icon: "plus") }.buttonStyle(PrimaryButtonStyle())
                     Spacer()
                 }
                 .frame(maxWidth: .infinity)
@@ -214,13 +221,13 @@ struct CoverArtView: View {
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.textSecondary)
                     HStack {
-                        Button { artwork.export(item.id) } label: { Label("Export", systemImage: "square.and.arrow.down") }
-                            .buttonStyle(GhostButtonStyle())
+                        Button { artwork.export(item.id) } label: { ActionLabel("Export", icon: "square.and.arrow.down") }
+                            .buttonStyle(PrimaryButtonStyle())
                         Button(role: .destructive) {
                             selectedID = nil
                             artwork.delete(item.id)
-                        } label: { Label("Delete", systemImage: "trash") }
-                            .buttonStyle(GhostButtonStyle())
+                        } label: { ActionLabel("Delete", icon: "trash") }
+                            .buttonStyle(PrimaryButtonStyle())
                     }
                     Divider()
                     Text("USE AS COVER FOR")

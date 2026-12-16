@@ -57,7 +57,8 @@ struct SettingsView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.textSecondary)
                 Toggle("Play new bounces right away", isOn: $bounceAutoplay)
-                Button("Show Bounce folder in Finder") { BounceWatcher.showInFinder() }
+                Button { BounceWatcher.showInFinder() } label: { ActionLabel("Show Bounce folder in Finder", icon: "folder") }
+                    .buttonStyle(PrimaryButtonStyle())
             }
 
             Divider()
@@ -67,9 +68,10 @@ struct SettingsView: View {
                 Text("Open music files (WAV, MP3, AIFF, M4A, FLAC) with Ensemble from Finder. The keyboard's play, pause, next and previous keys already control Ensemble while it is open. macOS asks you to confirm each file type.")
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.textSecondary)
-                Button("Make Ensemble the default for music files") {
+                Button {
                     Task { await makeDefaultForMusic() }
-                }
+                } label: { ActionLabel("Make Ensemble the default for music files", icon: "music.note") }
+                .buttonStyle(PrimaryButtonStyle())
                 if !defaultStatus.isEmpty {
                     Text(defaultStatus)
                         .font(.system(size: 11))
@@ -81,9 +83,10 @@ struct SettingsView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("Your library").font(.headline)
-                Button("Show Ensemble's data folder in Finder") {
+                Button {
                     NSWorkspace.shared.activateFileViewerSelecting([Paths.base])
-                }
+                } label: { ActionLabel("Show Ensemble's data folder in Finder", icon: "folder") }
+                .buttonStyle(PrimaryButtonStyle())
             }
             Spacer()
         }

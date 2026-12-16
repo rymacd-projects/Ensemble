@@ -113,14 +113,42 @@ struct PrimaryButtonStyle: ButtonStyle {
     }
 }
 
+/// Kept for older call sites: every button in the app now looks the same as `PrimaryButtonStyle`.
 struct GhostButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12, weight: .medium))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Capsule().fill(Theme.blue.opacity(configuration.isPressed ? 0.3 : 0.14)))
-            .overlay(Capsule().strokeBorder(Theme.hairline))
-            .foregroundStyle(Theme.textPrimary)
+        PrimaryButtonStyle().makeBody(configuration: configuration)
+    }
+}
+
+/// The label for every action button: icon and text when there is room, just the icon when not.
+/// The icon always matches the action, and a tooltip names it.
+struct ActionLabel: View {
+    let title: String
+    let icon: String
+    var busy = false
+
+    init(_ title: String, icon: String, busy: Bool = false) {
+        self.title = title
+        self.icon = icon
+        self.busy = busy
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                symbol
+                Text(title).lineLimit(1).fixedSize()
+            }
+            symbol
+        }
+        .help(title)
+    }
+
+    @ViewBuilder private var symbol: some View {
+        if busy {
+            ProgressView().controlSize(.small)
+        } else {
+            Image(systemName: icon)
+        }
     }
 }

@@ -59,14 +59,18 @@ struct UploadView: View {
                     HStack {
                         sectionTitle("2. Choose songs")
                         Spacer()
-                        Button(selectedSongs.count == library.songs.count && !library.songs.isEmpty ? "Select none" : "Select all") {
+                        Button {
                             if selectedSongs.count == library.songs.count {
                                 selectedSongs.removeAll()
                             } else {
                                 selectedSongs = Set(library.songs.map(\.id))
                             }
+                        } label: {
+                            let all = selectedSongs.count == library.songs.count && !library.songs.isEmpty
+                            ActionLabel(all ? "Select none" : "Select all",
+                                        icon: all ? "circle" : "checkmark.circle")
                         }
-                        .buttonStyle(GhostButtonStyle())
+                        .buttonStyle(PrimaryButtonStyle())
                         .disabled(library.songs.isEmpty)
                     }
                     songList
@@ -77,7 +81,7 @@ struct UploadView: View {
                             .font(.system(size: 12))
                             .foregroundStyle(Theme.textSecondary)
                         Spacer()
-                        Button("Start uploading") { startUpload() }
+                        Button { startUpload() } label: { ActionLabel("Start uploading", icon: "arrow.right") }
                             .buttonStyle(PrimaryButtonStyle())
                             .disabled(selectedSongs.isEmpty || linkedSelected.isEmpty)
                     }
@@ -132,10 +136,12 @@ struct UploadView: View {
             }
             Spacer()
             if linked {
-                Button("Disconnect") { uploader.disconnect(platform); selectedPlatforms.remove(platform) }
-                    .buttonStyle(GhostButtonStyle())
+                Button { uploader.disconnect(platform); selectedPlatforms.remove(platform) } label: {
+                    ActionLabel("Disconnect", icon: "link.badge.minus")
+                }
+                .buttonStyle(PrimaryButtonStyle())
             } else {
-                Button("Link") { signingIn = platform }
+                Button { signingIn = platform } label: { ActionLabel("Link", icon: "link") }
                     .buttonStyle(PrimaryButtonStyle())
             }
         }
@@ -273,11 +279,12 @@ struct SignInSheet: View {
                 }
                 Spacer()
                 if session.isLoading { ProgressView().controlSize(.small) }
-                Button("Cancel") { dismiss() }.buttonStyle(GhostButtonStyle())
-                Button("I'm signed in") {
+                Button { dismiss() } label: { ActionLabel("Cancel", icon: "xmark") }
+                    .buttonStyle(PrimaryButtonStyle())
+                Button {
                     uploader.markLinked(platform)
                     dismiss()
-                }
+                } label: { ActionLabel("I'm signed in", icon: "checkmark") }
                 .buttonStyle(PrimaryButtonStyle())
             }
             .padding(14)
@@ -317,7 +324,7 @@ struct UploadAssistantView: View {
                 }
                 Spacer()
                 if session.isLoading { ProgressView().controlSize(.small) }
-                Button("Close") { dismiss() }.buttonStyle(GhostButtonStyle())
+                Button { dismiss() } label: { ActionLabel("Close", icon: "xmark") }.buttonStyle(PrimaryButtonStyle())
             }
             .padding(14)
 
@@ -343,12 +350,17 @@ struct UploadAssistantView: View {
                 .labelsHidden()
                 .frame(width: 260)
 
-                Button("Copy title") { copy(song?.displayName ?? "") }.buttonStyle(GhostButtonStyle())
-                Button("Copy BPM") { copy(song?.bpmText ?? "") }.buttonStyle(GhostButtonStyle())
+                Button { copy(song?.displayName ?? "") } label: { ActionLabel("Copy title", icon: "doc.on.doc") }
+                    .buttonStyle(PrimaryButtonStyle())
+                Button { copy(song?.bpmText ?? "") } label: { ActionLabel("Copy BPM", icon: "doc.on.doc") }
+                    .buttonStyle(PrimaryButtonStyle())
                 Spacer()
-                Button("Skip") { advance(markUploaded: false) }.buttonStyle(GhostButtonStyle())
-                Button(index + 1 >= jobs.count ? "Mark uploaded & finish" : "Mark uploaded & next") {
+                Button { advance(markUploaded: false) } label: { ActionLabel("Skip", icon: "forward.end") }
+                    .buttonStyle(PrimaryButtonStyle())
+                Button {
                     advance(markUploaded: true)
+                } label: {
+                    ActionLabel(index + 1 >= jobs.count ? "Mark uploaded & finish" : "Mark uploaded & next", icon: "checkmark.circle")
                 }
                 .buttonStyle(PrimaryButtonStyle())
             }

@@ -85,7 +85,7 @@ struct CanvasView: View {
                     .foregroundStyle(Theme.textSecondary)
             }
             Spacer()
-            Button { chooseFile() } label: { Label("Add Photo or Video", systemImage: "plus") }
+            Button { chooseFile() } label: { ActionLabel("Add Photo or Video", icon: "plus") }
                 .buttonStyle(PrimaryButtonStyle())
         }
     }
@@ -108,7 +108,7 @@ struct CanvasView: View {
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.textSecondary)
                         .multilineTextAlignment(.center)
-                    Button("Choose File…") { chooseFile() }.buttonStyle(GhostButtonStyle())
+                    Button { chooseFile() } label: { ActionLabel("Choose File…", icon: "folder") }.buttonStyle(PrimaryButtonStyle())
                 }
                 .padding(20)
                 .frame(width: frameW, height: frameH)
@@ -219,11 +219,11 @@ struct CanvasView: View {
             }
 
             HStack {
-                Button(busy ? "Creating…" : "Create Canvas") { create(source) }
+                Button { create(source) } label: { ActionLabel(busy ? "Creating…" : "Create Canvas", icon: "film") }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(busy)
-                Button("Cancel") { clearEditor() }
-                    .buttonStyle(GhostButtonStyle())
+                Button { clearEditor() } label: { ActionLabel("Cancel", icon: "xmark") }
+                    .buttonStyle(PrimaryButtonStyle())
                     .disabled(busy)
                 if busy { ProgressView().controlSize(.small) }
             }
@@ -291,10 +291,8 @@ struct CanvasView: View {
                 } label: { Text("Assign") }
                     .menuStyle(.borderlessButton)
                     .fixedSize()
-                Button("Save…") { canvasStore.saveAs(item.id) }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Theme.cyan)
-                    .font(.system(size: 12))
+                Button { canvasStore.saveAs(item.id) } label: { ActionLabel("Save…", icon: "square.and.arrow.down") }
+                    .buttonStyle(PrimaryButtonStyle())
             }
         }
         .contextMenu {

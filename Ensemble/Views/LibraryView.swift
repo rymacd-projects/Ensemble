@@ -177,15 +177,9 @@ struct LibraryView: View {
         .glassPanel(radius: 20)
     }
 
-    private func importButton(compact: Bool) -> some View {
-        Button { library.showImporter = true } label: {
-            if compact {
-                Image(systemName: "plus")
-            } else {
-                Label("Import", systemImage: "plus")
-            }
-        }
-        .buttonStyle(GhostButtonStyle())
+    private func importButton() -> some View {
+        Button { library.showImporter = true } label: { ActionLabel("Import", icon: "plus") }
+            .buttonStyle(PrimaryButtonStyle())
     }
 
     private func header(_ songs: [Song]) -> some View {
@@ -211,13 +205,11 @@ struct LibraryView: View {
                     }
                 }
                 Spacer(minLength: 8)
-                // Search and Import: full, then Search shrinks away and Import keeps its icon,
-                // then both disappear until the window is wide enough again.
+                // Search and Import: Search goes away first when space is short; Import always stays
+                // (text and icon, or just the icon).
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 16) { searchField; importButton(compact: false) }
-                    HStack(spacing: 16) { importButton(compact: false) }
-                    importButton(compact: true)
-                    Color.clear.frame(width: 0, height: 0)
+                    HStack(spacing: 16) { searchField; importButton() }
+                    importButton()
                 }
                 .layoutPriority(1)
             }
@@ -433,7 +425,7 @@ struct LibraryView: View {
                  : "Drag songs from Your Music onto this playlist in the sidebar.")
                 .foregroundStyle(Theme.textSecondary)
             if playlist == nil {
-                Button("Import Music") { library.showImporter = true }
+                Button { library.showImporter = true } label: { ActionLabel("Import Music", icon: "plus") }
                     .buttonStyle(PrimaryButtonStyle())
             }
             Spacer()

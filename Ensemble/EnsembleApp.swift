@@ -38,7 +38,7 @@ struct EnsembleApp: App {
                 .environmentObject(master)
                 .environmentObject(artwork)
                 .environmentObject(canvasStore)
-                .frame(minWidth: 900, minHeight: 600)
+                .frame(minWidth: 800, minHeight: 560)
                 .preferredColorScheme(.dark)
                 .onAppear {
                     bounce.start(library: library, player: player)
