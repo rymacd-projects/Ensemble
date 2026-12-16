@@ -38,6 +38,7 @@ struct RootView: View {
         }
         .id(themes.selectedID)   // redraw everything in the new colors
         .background(Theme.background)
+        .onDrop(of: DropLoader.types, delegate: BringToFrontDropDelegate())
         .onAppear {
             // Lets the background updater close Ensemble safely (it saves first).
             QuitSignal.install { library.saveNow() }
@@ -430,7 +431,10 @@ struct SidebarView: View {
         .help(playlist.name)
         .onDrop(of: [.plainText] + DropLoader.types, isTargeted: Binding(
             get: { dropTarget == playlist.id },
-            set: { dropTarget = $0 ? playlist.id : (dropTarget == playlist.id ? nil : dropTarget) }
+            set: {
+                dropTarget = $0 ? playlist.id : (dropTarget == playlist.id ? nil : dropTarget)
+                if $0 { DropLoader.bringToFront() }
+            }
         )) { providers in
             // Files from the Desktop, Finder or another player: import them and add them all to this playlist.
             if providers.contains(where: { p in DropLoader.types.contains { p.hasItemConformingToTypeIdentifier($0.identifier) } }) {

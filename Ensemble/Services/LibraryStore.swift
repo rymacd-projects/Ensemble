@@ -92,36 +92,34 @@ final class LibraryStore: ObservableObject {
     /// Songs keep the order they were dropped in.
     func importFiles(_ urls: [URL], playlist: UUID? = nil, before: UUID? = nil, toEnd: Bool = false) async {
         var failed: [String] = []
-        var made: [Song] = []
+        // Where the new songs land. Each song appears the moment it is ready, in dropped order.
+        var libraryIndex = 0
+        if playlist == nil {
+            if let before, let i = songs.firstIndex(where: { $0.id == before }) { libraryIndex = i }
+            else if toEnd { libraryIndex = songs.count }
+        }
+        var playlistIndex = 0
+        if let playlist, let p = playlists.firstIndex(where: { $0.id == playlist }) {
+            let ids = playlists[p].songIDs
+            if let before, let i = ids.firstIndex(of: before) { playlistIndex = i }
+            else if toEnd { playlistIndex = ids.count }
+        }
         for url in expand(urls) {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             guard Self.audioExtensions.contains(url.pathExtension.lowercased()) else { continue }
             do {
-                made.append(try await makeSong(from: url))
+                let song = try await makeSong(from: url)
+                songs.insert(song, at: min(libraryIndex, songs.count))
+                libraryIndex += 1
+                if let playlist, let p = playlists.firstIndex(where: { $0.id == playlist }) {
+                    playlists[p].songIDs.insert(song.id, at: min(playlistIndex, playlists[p].songIDs.count))
+                    playlistIndex += 1
+                }
+                analyze(song.id)
             } catch {
                 failed.append(url.lastPathComponent)
             }
-        }
-        if !made.isEmpty {
-            // Where the new songs land in the library (the main list).
-            var libraryIndex = 0
-            if playlist == nil {
-                if let before, let i = songs.firstIndex(where: { $0.id == before }) { libraryIndex = i }
-                else if toEnd { libraryIndex = songs.count }
-            }
-            songs.insert(contentsOf: made, at: libraryIndex)
-            // And in the playlist, if the drop was onto one.
-            if let playlist, let p = playlists.firstIndex(where: { $0.id == playlist }) {
-                var ids = playlists[p].songIDs
-                var at = 0
-                if let before, let i = ids.firstIndex(of: before) { at = i }
-                else if toEnd { at = ids.count }
-                let fresh = made.map(\.id).filter { !ids.contains($0) }
-                ids.insert(contentsOf: fresh, at: at)
-                playlists[p].songIDs = ids
-            }
-            for song in made { analyze(song.id) }
         }
         scheduleSave()
         if !failed.isEmpty { message = "Couldn't import: " + failed.joined(separator: ", ") }

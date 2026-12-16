@@ -114,6 +114,15 @@ struct ScrubBar: View {
 // MARK: - Drag and drop helpers
 
 enum DropLoader {
+    /// Brings Ensemble to the front when files are dragged over it, so they can be dropped cleanly.
+    @MainActor static func bringToFront() {
+        if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
+        if let window = NSApp.windows.first(where: { $0.isVisible || $0.isMiniaturized }) {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+        }
+    }
+
     /// What counts as files coming from outside the app (Finder, the Desktop, Apple Music...).
     static let types: [UTType] = [.fileURL, .audio]
 
@@ -171,7 +180,16 @@ struct RowDropDelegate: DropDelegate {
     }
 
     func dropEntered(info: DropInfo) {
-        if canReorder && info.hasItemsConforming(to: [.plainText]) { targeted = true }
+        if info.hasItemsConforming(to: DropLoader.types) {
+            DropLoader.bringToFront()
+            targeted = true
+        } else if canReorder && info.hasItemsConforming(to: [.plainText]) {
+            targeted = true
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: info.hasItemsConforming(to: DropLoader.types) ? .copy : .move)
     }
 
     func dropExited(info: DropInfo) { targeted = false }
@@ -205,8 +223,14 @@ struct EndDropDelegate: DropDelegate {
         info.hasItemsConforming(to: DropLoader.types) || (canReorder && info.hasItemsConforming(to: [.plainText]))
     }
 
-    func dropEntered(info: DropInfo) { targeted = true }
+    func dropEntered(info: DropInfo) {
+        if info.hasItemsConforming(to: DropLoader.types) { DropLoader.bringToFront() }
+        targeted = true
+    }
     func dropExited(info: DropInfo) { targeted = false }
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: info.hasItemsConforming(to: DropLoader.types) ? .copy : .move)
+    }
 
     func performDrop(info: DropInfo) -> Bool {
         targeted = false
@@ -234,8 +258,12 @@ struct LibraryDropDelegate: DropDelegate {
     @Binding var targeted: Bool
 
     func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: DropLoader.types) }
-    func dropEntered(info: DropInfo) { targeted = true }
+    func dropEntered(info: DropInfo) {
+        DropLoader.bringToFront()
+        targeted = true
+    }
     func dropExited(info: DropInfo) { targeted = false }
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .copy) }
 
     func performDrop(info: DropInfo) -> Bool {
         targeted = false
@@ -244,6 +272,14 @@ struct LibraryDropDelegate: DropDelegate {
         }
         return true
     }
+}
+
+/// Sits over the whole window: the moment files are dragged in from another app, Ensemble
+/// comes to the front. It never takes the drop itself; the playlists, rows and lists do.
+struct BringToFrontDropDelegate: DropDelegate {
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: DropLoader.types) }
+    func dropEntered(info: DropInfo) { DropLoader.bringToFront() }
+    func performDrop(info: DropInfo) -> Bool { false }
 }
 
 /// A divider between two panes that you can drag to resize them (like a Mac window split view).
