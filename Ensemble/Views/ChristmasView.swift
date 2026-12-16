@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The Christmas theme's extra: a strand of white lights across the top, with soft snow falling from it.
-/// Clicks, drags and drops pass straight through it.
+/// The Christmas theme's extra: an icicle-style strand of warm white lights hanging from the top
+/// edge, with faint snow drifting down from the bulbs. Clicks, drags and drops pass through it.
 struct ChristmasOverlay: View {
     var body: some View {
         SnowfallView()
@@ -10,11 +10,21 @@ struct ChristmasOverlay: View {
     }
 }
 
-/// A strand of white lights across the top edge. Faint snowflakes drift out of the bulbs and fade
-/// out as they reach the bottom. Small and see-through so songs and text stay easy to read.
+/// A white main wire along the top with twisted drop strands of different lengths. Each drop
+/// has little cone-tipped bulbs sticking out at angles and one bulb pointing down at the end.
+/// Faint six-armed snowflakes leave from the bulbs, fall, and fade out before the bottom edge.
 struct SnowfallView: View {
     private struct Flake {
         let x, speed, size, phase, offset, opacity, spin: Double
+    }
+
+    private struct Bulb {
+        let base: CGPoint
+        let angle: Double   // 0 = pointing straight down; positive leans to the right
+    }
+
+    private struct Drop {
+        let x, top, length: Double
     }
 
     private let flakes: [Flake] = (0..<90).map { i -> Flake in
@@ -45,56 +55,101 @@ struct SnowfallView: View {
         return path
     }()
 
-    private static let bulbSpacing = 44.0
-    private static let swag = 220.0
+    /// A small cone-tipped mini bulb in its own space: socket at the origin, glass pointing +y.
+    private static let glass: Path = {
+        var p = Path()
+        p.move(to: CGPoint(x: -2.4, y: 3))
+        p.addLine(to: CGPoint(x: 2.4, y: 3))
+        p.addQuadCurve(to: CGPoint(x: 0, y: 12), control: CGPoint(x: 2.6, y: 9.5))
+        p.addQuadCurve(to: CGPoint(x: -2.4, y: 3), control: CGPoint(x: -2.6, y: 9.5))
+        return p
+    }()
+    private static let socket = Path(CGRect(x: -2.0, y: 0, width: 4.0, height: 3.4))
 
-    /// Height of the wire at a given x: scallops that hang from the top edge.
+    private static let dropSpacing = 74.0
+    private static let lengths: [Double] = [150, 92, 126, 68, 140, 104]
+    private static let warm = Color(red: 1.0, green: 0.93, blue: 0.70)
+
+    /// Height of the main wire: a very gentle sag between drops.
     private static func wireY(_ x: Double) -> Double {
-        let u = x.truncatingRemainder(dividingBy: swag) / swag
-        return 6 + 14 * sin(.pi * u)
+        let u = x.truncatingRemainder(dividingBy: 220) / 220
+        return 5 + 4 * sin(.pi * u)
+    }
+
+    private static func layout(width: Double) -> (drops: [Drop], bulbs: [Bulb]) {
+        let n = max(1, Int(width / dropSpacing))
+        var drops: [Drop] = []
+        var bulbs: [Bulb] = []
+        for i in 0..<n {
+            let x = (Double(i) + 0.5) * width / Double(n)
+            let top = wireY(x)
+            let length = lengths[i % lengths.count]
+            drops.append(Drop(x: x, top: top, length: length))
+            var y = top + 20
+            var k = i   // vary which side the first bulb leans to
+            while y < top + length - 16 {
+                let side = k % 2 == 0 ? 1.0 : -1.0
+                bulbs.append(Bulb(base: CGPoint(x: x, y: y), angle: side * 1.1))
+                y += 34
+                k += 1
+            }
+            bulbs.append(Bulb(base: CGPoint(x: x, y: top + length), angle: 0))
+        }
+        return (drops, bulbs)
     }
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
             Canvas { context, size in
                 let t = timeline.date.timeIntervalSinceReferenceDate
-                let count = max(1, Int(size.width / Self.bulbSpacing))
+                let (drops, bulbs) = Self.layout(width: size.width)
+                let wireColor = Color(red: 0.97, green: 0.96, blue: 0.93)
 
-                // The wire.
-                var wire = Path()
-                wire.move(to: CGPoint(x: 0, y: Self.wireY(0)))
+                // Main wire along the top, then the drop strands, each drawn as twisted white wire.
+                var main = Path()
+                main.move(to: CGPoint(x: 0, y: Self.wireY(0)))
                 var wx = 2.0
                 while wx <= size.width {
-                    wire.addLine(to: CGPoint(x: wx, y: Self.wireY(wx)))
+                    main.addLine(to: CGPoint(x: wx, y: Self.wireY(wx)))
                     wx += 2
                 }
-                context.stroke(wire, with: .color(Color(red: 0.02, green: 0.20, blue: 0.08)),
-                               style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
-
-                // The bulbs, with a soft glow and a gentle twinkle.
-                for i in 0..<count {
-                    let bx = (Double(i) + 0.5) * size.width / Double(count)
-                    let by = Self.wireY(bx) + 5
-                    let twinkle = 0.78 + 0.22 * sin(t * 2.2 + Double(i) * 1.7)
-                    for (radius, alpha) in [(11.0, 0.10), (7.0, 0.18)] {
-                        context.fill(Path(ellipseIn: CGRect(x: bx - radius, y: by - radius,
-                                                            width: radius * 2, height: radius * 2)),
-                                     with: .color(.white.opacity(alpha * twinkle)))
-                    }
-                    context.fill(Path(ellipseIn: CGRect(x: bx - 3, y: by - 3, width: 6, height: 7)),
-                                 with: .color(Color(red: 1.0, green: 0.98, blue: 0.90).opacity(twinkle)))
+                var strands = Path()
+                for d in drops {
+                    strands.move(to: CGPoint(x: d.x, y: d.top))
+                    strands.addLine(to: CGPoint(x: d.x, y: d.top + d.length))
+                }
+                for wire in [main, strands] {
+                    context.stroke(wire, with: .color(wireColor.opacity(0.92)),
+                                   style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+                    context.stroke(wire, with: .color(Color(red: 0.72, green: 0.70, blue: 0.66).opacity(0.8)),
+                                   style: StrokeStyle(lineWidth: 1.6, lineCap: .butt, dash: [1.6, 2.4]))
                 }
 
+                // The bulbs: warm glow behind, white socket, warm glass with a gentle flicker.
+                for (i, b) in bulbs.enumerated() {
+                    let twinkle = 0.82 + 0.18 * sin(t * 2.0 + Double(i) * 2.3)
+                    var c = context
+                    c.translateBy(x: b.base.x, y: b.base.y)
+                    c.rotate(by: .radians(-b.angle))
+                    for (radius, alpha) in [(13.0, 0.10), (8.0, 0.18)] {
+                        c.fill(Path(ellipseIn: CGRect(x: -radius, y: 7 - radius, width: radius * 2, height: radius * 2)),
+                               with: .color(Self.warm.opacity(alpha * twinkle)))
+                    }
+                    c.fill(Self.socket, with: .color(wireColor))
+                    c.fill(Self.glass, with: .color(Self.warm.opacity(0.55 + 0.45 * twinkle)))
+                    c.fill(Path(ellipseIn: CGRect(x: -1.1, y: 4.5, width: 2.2, height: 4)),
+                           with: .color(.white.opacity(0.9 * twinkle)))
+                }
+
+                // Snow: each flake leaves from a bulb and falls to the bottom of the window.
+                guard !bulbs.isEmpty else { return }
                 for f in flakes {
-                    // 0 at the top of the window, 1 at the bottom; then it starts over at the top.
                     let progress = ((t * f.speed) / size.height + f.offset).truncatingRemainder(dividingBy: 1)
-                    // Each flake leaves from one of the bulbs and falls to the bottom of the window.
-                    let bulb = min(count - 1, Int(f.x * Double(count)))
-                    let startX = (Double(bulb) + 0.5) * size.width / Double(count)
-                    let startY = Self.wireY(startX) + 8
+                    let origin = bulbs[min(bulbs.count - 1, Int(f.x * Double(bulbs.count)))]
+                    let startX = origin.base.x + sin(origin.angle) * 9
+                    let startY = origin.base.y + cos(origin.angle) * 9
                     let y = startY + progress * (size.height - startY)
                     let x = startX + sin(t * 0.7 + f.phase) * 14 * min(1, progress * 6)
-                    // Fade out over the last stretch so flakes vanish before the bottom edge.
                     let fade = min(1, progress / 0.04) * (progress < 0.82 ? 1.0 : max(0, (1 - progress) / 0.18))
                     var c = context
                     c.translateBy(x: x, y: y)
