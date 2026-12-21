@@ -126,7 +126,7 @@ struct CoverArtView: View {
                 .frame(maxWidth: .infinity)
             } else {
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 16)], spacing: 18) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 4), spacing: 18) {
                         ForEach(artwork.items) { item in
                             tile(item)
                         }
@@ -175,6 +175,21 @@ struct CoverArtView: View {
             selectedID = item.id
         }
         .onTapGesture { selectedID = item.id }
+        // Drag a picture onto any song to make it that song's cover ("art:" marks it as artwork).
+        .onDrag({
+            selectedID = item.id
+            return NSItemProvider(object: ("art:" + item.id.uuidString) as NSString)
+        }, preview: {
+            Group {
+                if let image = NSImage(contentsOf: item.thumbURL) {
+                    Image(nsImage: image).resizable().scaledToFill()
+                } else {
+                    Theme.panel
+                }
+            }
+            .frame(width: 90, height: 90)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        })
         .contextMenu {
             Button("Export 3000×3000…") { artwork.export(item.id) }
             if item.songID != nil { Button("Remove from Song") { artwork.unassign(item.id) } }
@@ -220,15 +235,9 @@ struct CoverArtView: View {
                     Text("3000 × 3000 · JPEG · ready to upload")
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.textSecondary)
-                    HStack {
-                        Button { artwork.export(item.id) } label: { ActionLabel("Export", icon: "square.and.arrow.down") }
-                            .buttonStyle(PrimaryButtonStyle())
-                        Button(role: .destructive) {
-                            selectedID = nil
-                            artwork.delete(item.id)
-                        } label: { ActionLabel("Delete", icon: "trash") }
-                            .buttonStyle(PrimaryButtonStyle())
-                    }
+                    Text("Drag the picture onto any song to use it as that song's cover.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.textSecondary)
                     Divider()
                     Text("USE AS COVER FOR")
                         .font(.system(size: 11, weight: .bold))

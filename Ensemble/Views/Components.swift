@@ -177,17 +177,19 @@ struct RowDropDelegate: DropDelegate {
     let playlistID: UUID?
     let canReorder: Bool
     let library: LibraryStore
+    let artwork: ArtworkStore
     @Binding var targeted: Bool
 
     func validateDrop(info: DropInfo) -> Bool {
-        info.hasItemsConforming(to: DropLoader.types) || (canReorder && info.hasItemsConforming(to: [.plainText]))
+        // Files, or text: a song being moved, or a cover-art picture being dropped onto this song.
+        info.hasItemsConforming(to: DropLoader.types) || info.hasItemsConforming(to: [.plainText])
     }
 
     func dropEntered(info: DropInfo) {
         if info.hasItemsConforming(to: DropLoader.types) {
             DropLoader.bringToFront()
             targeted = true
-        } else if canReorder && info.hasItemsConforming(to: [.plainText]) {
+        } else if info.hasItemsConforming(to: [.plainText]) {
             targeted = true
         }
     }
@@ -207,10 +209,17 @@ struct RowDropDelegate: DropDelegate {
             }
             return true
         }
-        guard canReorder, let provider = info.itemProviders(for: [.plainText]).first else { return false }
+        guard let provider = info.itemProviders(for: [.plainText]).first else { return false }
         _ = provider.loadObject(ofClass: NSString.self) { object, _ in
-            guard let text = object as? String, let dragged = UUID(uuidString: text) else { return }
-            Task { @MainActor in library.move(dragged, before: songID, in: playlistID) }
+            guard let text = object as? String else { return }
+            Task { @MainActor in
+                if text.hasPrefix("art:"), let artID = UUID(uuidString: String(text.dropFirst(4))) {
+                    // A cover-art picture dropped on this song becomes its cover.
+                    if let song = library.song(songID) { artwork.assign(artID, to: song, library: library) }
+                } else if canReorder, let dragged = UUID(uuidString: text) {
+                    library.move(dragged, before: songID, in: playlistID)
+                }
+            }
         }
         return true
     }
@@ -398,10 +407,27 @@ struct SongContextMenu: ViewModifier {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerService
     @EnvironmentObject private var master: MasterStore
+    @EnvironmentObject private var artwork: ArtworkStore
     @State private var confirmDelete = false
+    @State private var artTargeted = false
 
     func body(content: Content) -> some View {
         content
+            // A cover-art picture dragged onto this song anywhere in the app becomes its cover.
+            .onDrop(of: [.plainText], isTargeted: $artTargeted) { providers in
+                guard let provider = providers.first(where: { $0.canLoadObject(ofClass: NSString.self) }) else { return false }
+                _ = provider.loadObject(ofClass: NSString.self) { object, _ in
+                    guard let text = object as? String, text.hasPrefix("art:"),
+                          let artID = UUID(uuidString: String(text.dropFirst(4))) else { return }
+                    Task { @MainActor in artwork.assign(artID, to: song, library: library) }
+                }
+                return true
+            }
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(Theme.cyan, lineWidth: artTargeted ? 2 : 0)
+                    .allowsHitTesting(false)
+            )
             .contextMenu {
                 Menu("Add to Playlist") {
                     ForEach(library.playlists) { playlist in

@@ -518,6 +518,7 @@ struct SongRow: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerService
     @EnvironmentObject private var layout: ColumnLayout
+    @EnvironmentObject private var artwork: ArtworkStore
     @State private var hovering = false
     @State private var dropTargeted = false
 
@@ -580,7 +581,7 @@ struct SongRow: View {
         })
         .onDrop(of: [.plainText] + DropLoader.types,
                 delegate: RowDropDelegate(songID: song.id, playlistID: playlistID,
-                                          canReorder: canReorder, library: library,
+                                          canReorder: canReorder, library: library, artwork: artwork,
                                           targeted: $dropTargeted))
         .contextMenu { menu }
     }
