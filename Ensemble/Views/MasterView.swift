@@ -442,28 +442,33 @@ struct MasterView: View {
         let liveHelp = "LIVE: the score for what you're hearing right now (about the last 10 seconds). It moves as the song plays."
         let wholeHelp = "WHOLE SONG: the score for the entire track."
         func stars(_ v: Double) -> Double { MasterScorer.stars(v) }
-        return HStack(alignment: .top, spacing: 10) {
-            summaryBox(live != nil ? (player.isPlaying ? "LIVE" : "PAUSED") : "LIVE",
-                       stars: live.map { stars($0.overall) },
-                       caption: live != nil ? formatTime(time ?? 0) : (song != nil ? "Tap to play" : ""),
-                       isLive: live != nil, help: liveHelp)
-                .onTapGesture {
-                    if live == nil, let song { player.play(song, in: library.songs) }
-                }
-            summaryBox("WHOLE SONG", stars: stars(score.overall),
-                       caption: score.verdict.title, help: wholeHelp)
-            summaryBox("MIX", stars: stars(score.mix),
-                       caption: live.map { String(format: "Live %.1f", stars($0.mix)) } ?? "Balance, stereo, movement",
-                       help: mixHelp)
-            summaryBox("MASTER", stars: stars(score.master),
-                       caption: live.map { String(format: "Live %.1f", stars($0.master)) } ?? "Loudness, peaks, dynamics",
-                       help: masterHelp)
+        return TimelineView(.animation(minimumInterval: 1.0 / 20)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            // Each box breathes slowly; a small delay per box makes the glow roll across the row.
+            func breathe(_ index: Int) -> Double { 0.5 + 0.5 * sin(t * 1.5 - Double(index) * 0.6) }
+            HStack(alignment: .top, spacing: 10) {
+                summaryBox(live != nil ? (player.isPlaying ? "LIVE" : "PAUSED") : "LIVE",
+                           stars: live.map { stars($0.overall) },
+                           caption: live != nil ? formatTime(time ?? 0) : (song != nil ? "Tap to play" : ""),
+                           isLive: live != nil, help: liveHelp, breathe: breathe(0))
+                    .onTapGesture {
+                        if live == nil, let song { player.play(song, in: library.songs) }
+                    }
+                summaryBox("MASTER", stars: stars(score.master),
+                           caption: live.map { String(format: "Live %.1f", stars($0.master)) } ?? "Loudness, peaks, dynamics",
+                           help: masterHelp, breathe: breathe(1))
+                summaryBox("MIX", stars: stars(score.mix),
+                           caption: live.map { String(format: "Live %.1f", stars($0.mix)) } ?? "Balance, stereo, movement",
+                           help: mixHelp, breathe: breathe(2))
+                summaryBox("WHOLE SONG", stars: stars(score.overall),
+                           caption: score.verdict.title, help: wholeHelp, breathe: breathe(3))
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func summaryBox(_ title: String, stars: Double?, caption: String,
-                            isLive: Bool = false, help: String) -> some View {
+                            isLive: Bool = false, help: String, breathe: Double) -> some View {
         let color = stars.map { MasterScorer.color(forStars: $0) } ?? Theme.textSecondary
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 5) {
@@ -495,6 +500,18 @@ struct MasterView: View {
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .glassPanel(radius: 12)
+        // A soft glow that breathes: brightest along the top edge and fading toward the bottom.
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(LinearGradient(colors: [Theme.cyan.opacity(0.10 + 0.20 * breathe), .clear],
+                                     startPoint: .top, endPoint: .bottom))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(LinearGradient(colors: [Theme.cyan.opacity(0.25 + 0.45 * breathe), Theme.cyan.opacity(0.04)],
+                                             startPoint: .top, endPoint: .bottom), lineWidth: 1)
+        )
+        .shadow(color: Theme.cyan.opacity(0.06 + 0.16 * breathe), radius: 4 + 6 * breathe, y: -1)
         .hoverHint(help, radius: 12)
     }
 
