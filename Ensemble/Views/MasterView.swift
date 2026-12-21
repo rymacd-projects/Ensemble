@@ -317,15 +317,9 @@ struct MasterView: View {
                 // One row of four small score boxes: Live, Whole Song, Mix and Master.
                 summaryRow(report: report, score: score, song: song)
 
-                // Loudness, peak, dynamics and the rest, right above the frequency graph.
+                // Loudness, peak, dynamics and the rest, right above the loudness graph.
                 metrics(report)
 
-                graphCard("Frequency balance", "The line is your song. The shaded band is where released music sits. While it plays, the bright line is what you're hearing right now.", glows: true) {
-                    liveWrap(songID != nil && songID == player.currentID) { time in
-                        FrequencyGraph(report: report, library: comparison,
-                                       live: time.flatMap { MasterScorer.liveReport(from: report, at: $0) })
-                    }
-                }
                 graphCard("Loudness through the song", "Short-term loudness. The shaded zone is where most releases sit (-14 to -8 LUFS). Click or drag along it to jump through the song and hear that part.", glows: true) {
                     liveWrap(songID != nil && songID == player.currentID) { time in
                         LoudnessGraph(report: report,
