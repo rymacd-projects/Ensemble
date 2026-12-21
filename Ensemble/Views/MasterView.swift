@@ -317,9 +317,6 @@ struct MasterView: View {
                 // One row of four small score boxes: Live, Whole Song, Mix and Master.
                 summaryRow(report: report, score: score, song: song)
 
-                // Loudness, peak, dynamics and the rest, right above the loudness graph.
-                metrics(report)
-
                 graphCard("Loudness through the song", "Short-term loudness. The shaded zone is where most releases sit (-14 to -8 LUFS). Click or drag along it to jump through the song and hear that part.", glows: true) {
                     liveWrap(songID != nil && songID == player.currentID) { time in
                         LoudnessGraph(report: report,
@@ -354,6 +351,9 @@ struct MasterView: View {
                 Text("The star rating compares your song with typical numbers for finished, released music (streaming loudness targets, peak limits, tonal balance, stereo and bass rules). It's built into Ensemble and is a guide, not a verdict. The \"your library\" comparison uses only the songs in Ensemble.")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.textSecondary)
+
+                // Always the very last thing on the page, enhanced or not.
+                metrics(report)
             }
             .padding(28)
         }
@@ -453,12 +453,12 @@ struct MasterView: View {
                     .onTapGesture {
                         if live == nil, let song { player.play(song, in: library.songs) }
                     }
-                summaryBox("MASTER", stars: stars(score.master),
-                           caption: live.map { String(format: "Live %.1f", stars($0.master)) } ?? "Loudness, peaks, dynamics",
-                           help: masterHelp, breathe: Self.breathe(t, 1))
                 summaryBox("MIX", stars: stars(score.mix),
                            caption: live.map { String(format: "Live %.1f", stars($0.mix)) } ?? "Balance, stereo, movement",
-                           help: mixHelp, breathe: Self.breathe(t, 2))
+                           help: mixHelp, breathe: Self.breathe(t, 1))
+                summaryBox("MASTER", stars: stars(score.master),
+                           caption: live.map { String(format: "Live %.1f", stars($0.master)) } ?? "Loudness, peaks, dynamics",
+                           help: masterHelp, breathe: Self.breathe(t, 2))
                 summaryBox("WHOLE SONG", stars: stars(score.overall),
                            caption: score.verdict.title, help: wholeHelp, breathe: Self.breathe(t, 3))
             }
@@ -558,19 +558,32 @@ struct MasterView: View {
             ("Bass centered", r.isStereo ? String(format: "%.2f", r.lowCorrelation) : "mono",
              "The same left/right check for the low end (below about 120 Hz). Bass should be near +1, meaning centered, so it stays strong on phones and club systems.")
         ]
-        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 10)], spacing: 12) {
-            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.0.uppercased())
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(Theme.textSecondary)
-                    Text(item.1)
-                        .font(.system(size: 18, weight: .semibold).monospacedDigit())
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .glassPanel(radius: 12)
-                .hoverHint(item.2, radius: 12)
+        func tile(_ item: (String, String, String)) -> some View {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.0.uppercased())
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Text(item.1)
+                    .font(.system(size: 18, weight: .semibold).monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassPanel(radius: 12)
+            .hoverHint(item.2, radius: 12)
+        }
+        // Six tiles in one row that fill the whole width; when the window is too narrow they
+        // become two rows of three instead of squeezing.
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                ForEach(0..<items.count, id: \.self) { tile(items[$0]).frame(minWidth: 112) }
+            }
+            VStack(spacing: 10) {
+                HStack(spacing: 10) { ForEach(0..<3, id: \.self) { tile(items[$0]) } }
+                HStack(spacing: 10) { ForEach(3..<6, id: \.self) { tile(items[$0]) } }
             }
         }
     }
