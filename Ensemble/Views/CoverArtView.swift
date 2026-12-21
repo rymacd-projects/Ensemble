@@ -12,6 +12,8 @@ struct CoverArtView: View {
     @State private var focusSongID: UUID?
     @State private var songSearch = ""
     @State private var paneSpace = 800.0
+    @State private var copying = false          // "Copy to Song" is armed: the photo follows the mouse
+    @State private var mouse = CGPoint.zero
     private var maxInspector: Double { max(240, min(520, paneSpace - 16 - 420)) }
     @AppStorage("coverInspectorWidth") private var inspectorWidth = 330.0
 
@@ -28,6 +30,24 @@ struct CoverArtView: View {
                 .frame(width: min(inspectorWidth, maxInspector))
                 .background(Theme.sidebar.opacity(0.6))
         }
+        .coordinateSpace(name: "coverRoot")
+        .onContinuousHover(coordinateSpace: .named("coverRoot")) { phase in
+            if case .active(let point) = phase { mouse = point }
+        }
+        .overlay(alignment: .topLeading) {
+            if copying, let item = selected, let image = NSImage(contentsOf: item.thumbURL) {
+                Image(nsImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 64, height: 64)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.cyan, lineWidth: 2))
+                    .shadow(color: .black.opacity(0.4), radius: 6, y: 3)
+                    .offset(x: mouse.x + 12, y: mouse.y + 12)
+                    .allowsHitTesting(false)
+            }
+        }
+        .onChange(of: selectedID) { _, _ in copying = false }
         .background(GeometryReader { g in
             Color.clear
                 .onAppear { paneSpace = g.size.width }
@@ -228,6 +248,16 @@ struct CoverArtView: View {
                             .scaledToFit()
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.hairline))
+                            // Drag this picture onto any song to make it that song's cover.
+                            .onDrag({
+                                NSItemProvider(object: ("art:" + item.id.uuidString) as NSString)
+                            }, preview: {
+                                Image(nsImage: image)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 90, height: 90)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            })
                     }
                     EditableCell(placeholder: "Name", value: item.name) { artwork.rename(item.id, to: $0) }
                         .textFieldStyle(.plain)
@@ -235,9 +265,15 @@ struct CoverArtView: View {
                     Text("3000 × 3000 · JPEG · ready to upload")
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.textSecondary)
-                    Text("Drag the picture onto any song to use it as that song's cover.")
+                    Button { copying.toggle() } label: {
+                        ActionLabel(copying ? "Cancel" : "Copy to Song", icon: copying ? "xmark" : "plus")
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    Text(copying
+                         ? "The picture is following your mouse. Scroll the list below and click a song to give it this cover."
+                         : "Drag the picture onto any song, or press Copy to Song and click a song in the list.")
                         .font(.system(size: 12))
-                        .foregroundStyle(Theme.textSecondary)
+                        .foregroundStyle(copying ? Theme.cyan : Theme.textSecondary)
                     Divider()
                     Text("USE AS COVER FOR")
                         .font(.system(size: 11, weight: .bold))
@@ -254,6 +290,7 @@ struct CoverArtView: View {
  Group {
                             Button {
                                 artwork.assign(item.id, to: song, library: library)
+                                copying = false
                             } label: {
                                 HStack(spacing: 10) {
                                     ArtView(song: song, size: 34, radius: 5)
