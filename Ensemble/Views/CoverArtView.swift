@@ -14,10 +14,18 @@ struct CoverArtView: View {
     @State private var paneSpace = 800.0
     @State private var copying = false          // "Copy to Song" is armed: the photo follows the mouse
     @State private var mouse = CGPoint.zero
+    @State private var grabbedAt: Date?         // when the inspector picture was picked up to drag
+    @State private var hoveredSongID: UUID?
     private var maxInspector: Double { max(240, min(520, paneSpace - 16 - 420)) }
     @AppStorage("coverInspectorWidth") private var inspectorWidth = 330.0
 
     private var selected: ArtworkItem? { artwork.item(selectedID) }
+
+    private func selectFirstIfNeeded() {
+        if selectedID == nil || artwork.item(selectedID) == nil {
+            selectedID = artwork.items.first?.id
+        }
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -32,7 +40,10 @@ struct CoverArtView: View {
         }
         .coordinateSpace(name: "coverRoot")
         .onContinuousHover(coordinateSpace: .named("coverRoot")) { phase in
-            if case .active(let point) = phase { mouse = point }
+            if case .active(let point) = phase {
+                mouse = point
+                if let t = grabbedAt, Date().timeIntervalSince(t) > 0.6 { grabbedAt = nil }
+            }
         }
         .overlay(alignment: .topLeading) {
             if copying, let item = selected, let image = NSImage(contentsOf: item.thumbURL) {
@@ -42,12 +53,16 @@ struct CoverArtView: View {
                     .frame(width: 64, height: 64)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.cyan, lineWidth: 2))
+                    .shadow(color: Theme.cyan.opacity(0.9), radius: 10)
                     .shadow(color: .black.opacity(0.4), radius: 6, y: 3)
                     .offset(x: mouse.x + 12, y: mouse.y + 12)
                     .allowsHitTesting(false)
             }
         }
         .onChange(of: selectedID) { _, _ in copying = false }
+        // The inspector is always open, starting with the first picture selected.
+        .onAppear { selectFirstIfNeeded() }
+        .onChange(of: artwork.items.map(\.id)) { _, _ in selectFirstIfNeeded() }
         .background(GeometryReader { g in
             Color.clear
                 .onAppear { paneSpace = g.size.width }
@@ -247,10 +262,16 @@ struct CoverArtView: View {
                             .resizable()
                             .scaledToFit()
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.hairline))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder((grabbedAt != nil || copying) ? Theme.cyan : Theme.hairline,
+                                              lineWidth: (grabbedAt != nil || copying) ? 3 : 1))
+                            .shadow(color: Theme.cyan.opacity((grabbedAt != nil || copying) ? 0.85 : 0),
+                                    radius: (grabbedAt != nil || copying) ? 14 : 0)
+                            .animation(.easeOut(duration: 0.2), value: grabbedAt != nil || copying)
                             // Drag this picture onto any song to make it that song's cover.
                             .onDrag({
-                                NSItemProvider(object: ("art:" + item.id.uuidString) as NSString)
+                                grabbedAt = Date()
+                                return NSItemProvider(object: ("art:" + item.id.uuidString) as NSString)
                             }, preview: {
                                 Image(nsImage: image)
                                     .resizable()
@@ -266,9 +287,17 @@ struct CoverArtView: View {
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.textSecondary)
                     Button { copying.toggle() } label: {
-                        ActionLabel(copying ? "Cancel" : "Copy to Song", icon: copying ? "xmark" : "plus")
+                        HStack(spacing: 6) {
+                            Image(systemName: copying ? "xmark" : "plus")
+                            Text(copying ? "Cancel" : "Copy to Song")
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .frame(maxWidth: .infinity)   // stretches across the whole sidebar, text in the middle
                     }
                     .buttonStyle(PrimaryButtonStyle())
+                    .shadow(color: Theme.cyan.opacity(copying ? 0.8 : 0), radius: copying ? 10 : 0)
+                    .animation(.easeOut(duration: 0.2), value: copying)
                     Text(copying
                          ? "The picture is following your mouse. Scroll the list below and click a song to give it this cover."
                          : "Drag the picture onto any song, or press Copy to Song and click a song in the list.")
@@ -308,6 +337,21 @@ struct CoverArtView: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            // Rows light up in the theme color as the mouse passes over them.
+                            .background(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(Theme.cyan.opacity(hoveredSongID == song.id ? (copying ? 0.30 : 0.18) : 0))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(Theme.cyan.opacity(hoveredSongID == song.id ? 0.9 : 0), lineWidth: 1.5)
+                            )
+                            .shadow(color: Theme.cyan.opacity(hoveredSongID == song.id ? 0.55 : 0), radius: 6)
+                            .animation(.easeOut(duration: 0.12), value: hoveredSongID)
+                            .onHover { inside in
+                                if inside { hoveredSongID = song.id }
+                                else if hoveredSongID == song.id { hoveredSongID = nil }
+                            }
                         
  }
  .songContextMenu(song)
