@@ -636,6 +636,7 @@ struct SongRow: View {
         .onDrag({
             // Dragging a highlighted row takes every highlighted song with it (one id per line).
             let dragged = targets
+            DropLoader.internalDragStarted = Date()
             let provider = NSItemProvider(object: dragged.map { $0.id.uuidString }.joined(separator: "\n") as NSString)
             // Tell drop targets this drag started inside Ensemble, so it never imports a copy.
             provider.registerDataRepresentation(forTypeIdentifier: DropLoader.internalMarker.identifier,

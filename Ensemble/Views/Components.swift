@@ -141,15 +141,32 @@ enum DropLoader {
 
     static let songsPasteboardType = NSPasteboard.PasteboardType("com.ensemble.songs")
 
+    /// Set the moment a song row is picked up inside Ensemble. The marker type above is not
+    /// declared in the app's Info.plist, so macOS may not report it; this flag is the reliable
+    /// signal. It is cleared when any drop finishes.
+    static var internalDragStarted: Date?
+
+    static var internalDragActive: Bool {
+        guard let started = internalDragStarted else { return false }
+        return Date().timeIntervalSince(started) < 300
+    }
+
+    static func endInternalDrag() { internalDragStarted = nil }
+
     /// True only for files dragged in from outside the app.
     static func isExternal(_ info: DropInfo) -> Bool {
-        info.hasItemsConforming(to: types) && !info.hasItemsConforming(to: [internalMarker])
+        guard info.hasItemsConforming(to: types) else { return false }
+        if info.hasItemsConforming(to: [internalMarker]) { return false }
+        // Our own song drags also carry text (the song ids); files from other apps don't.
+        if internalDragActive && info.hasItemsConforming(to: [.plainText]) { return false }
+        return true
     }
 
     static func isExternal(_ providers: [NSItemProvider]) -> Bool {
         providers.contains { p in
-            !p.hasItemConformingToTypeIdentifier(internalMarker.identifier)
-                && types.contains { p.hasItemConformingToTypeIdentifier($0.identifier) }
+            if p.hasItemConformingToTypeIdentifier(internalMarker.identifier) { return false }
+            if internalDragActive && p.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) { return false }
+            return types.contains { p.hasItemConformingToTypeIdentifier($0.identifier) }
         }
     }
 
@@ -226,6 +243,7 @@ struct RowDropDelegate: DropDelegate {
 
     func performDrop(info: DropInfo) -> Bool {
         targeted = false
+        defer { DropLoader.endInternalDrag() }
         if DropLoader.isExternal(info) {
             DropLoader.fileURLs(from: info.itemProviders(for: DropLoader.types)) { urls in
                 // Lands just above the row it was dropped on (and joins the playlist if one is open).
@@ -272,6 +290,7 @@ struct EndDropDelegate: DropDelegate {
 
     func performDrop(info: DropInfo) -> Bool {
         targeted = false
+        defer { DropLoader.endInternalDrag() }
         if DropLoader.isExternal(info) {
             DropLoader.fileURLs(from: info.itemProviders(for: DropLoader.types)) { urls in
                 Task { await library.handleDrop(urls, target: nil, playlist: playlistID, toEnd: true) }
