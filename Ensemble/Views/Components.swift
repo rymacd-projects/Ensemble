@@ -130,12 +130,29 @@ enum DropLoader {
     /// What counts as files coming from outside the app (Finder, the Desktop, Apple Music...).
     static let types: [UTType] = [.fileURL, .audio]
 
+    /// Marks a drag that starts inside Ensemble (a song row). Those carry an audio file too, so
+    /// without this marker a reorder would look like files from outside and import a copy.
+    static let internalMarker = UTType(exportedAs: "com.ensemble.internal-drag", conformingTo: .data)
+
+    /// True only for files dragged in from outside the app.
+    static func isExternal(_ info: DropInfo) -> Bool {
+        info.hasItemsConforming(to: types) && !info.hasItemsConforming(to: [internalMarker])
+    }
+
+    static func isExternal(_ providers: [NSItemProvider]) -> Bool {
+        providers.contains { p in
+            !p.hasItemConformingToTypeIdentifier(internalMarker.identifier)
+                && types.contains { p.hasItemConformingToTypeIdentifier($0.identifier) }
+        }
+    }
+
     /// Reads file URLs out of dropped items (from Finder, for example). Items that only offer
     /// audio data (some players) are copied to a temporary file first.
     static func fileURLs(from providers: [NSItemProvider], completion: @escaping ([URL]) -> Void) {
         var urls: [URL] = []
         let lock = NSLock()
         let group = DispatchGroup()
+        let providers = providers.filter { !$0.hasItemConformingToTypeIdentifier(internalMarker.identifier) }
         for provider in providers where !provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
             && provider.hasItemConformingToTypeIdentifier(UTType.audio.identifier) {
             group.enter()
@@ -182,11 +199,11 @@ struct RowDropDelegate: DropDelegate {
 
     func validateDrop(info: DropInfo) -> Bool {
         // Files, or text: a song being moved, or a cover-art picture being dropped onto this song.
-        info.hasItemsConforming(to: DropLoader.types) || info.hasItemsConforming(to: [.plainText])
+        DropLoader.isExternal(info) || info.hasItemsConforming(to: [.plainText])
     }
 
     func dropEntered(info: DropInfo) {
-        if info.hasItemsConforming(to: DropLoader.types) {
+        if DropLoader.isExternal(info) {
             DropLoader.bringToFront()
             targeted = true
         } else if info.hasItemsConforming(to: [.plainText]) {
@@ -195,14 +212,14 @@ struct RowDropDelegate: DropDelegate {
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: info.hasItemsConforming(to: DropLoader.types) ? .copy : .move)
+        DropProposal(operation: DropLoader.isExternal(info) ? .copy : .move)
     }
 
     func dropExited(info: DropInfo) { targeted = false }
 
     func performDrop(info: DropInfo) -> Bool {
         targeted = false
-        if info.hasItemsConforming(to: DropLoader.types) {
+        if DropLoader.isExternal(info) {
             DropLoader.fileURLs(from: info.itemProviders(for: DropLoader.types)) { urls in
                 // Lands just above the row it was dropped on (and joins the playlist if one is open).
                 Task { await library.handleDrop(urls, target: songID, playlist: playlistID, before: songID) }
@@ -233,21 +250,21 @@ struct EndDropDelegate: DropDelegate {
     @Binding var targeted: Bool
 
     func validateDrop(info: DropInfo) -> Bool {
-        info.hasItemsConforming(to: DropLoader.types) || (canReorder && info.hasItemsConforming(to: [.plainText]))
+        DropLoader.isExternal(info) || (canReorder && info.hasItemsConforming(to: [.plainText]))
     }
 
     func dropEntered(info: DropInfo) {
-        if info.hasItemsConforming(to: DropLoader.types) { DropLoader.bringToFront() }
+        if DropLoader.isExternal(info) { DropLoader.bringToFront() }
         targeted = true
     }
     func dropExited(info: DropInfo) { targeted = false }
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: info.hasItemsConforming(to: DropLoader.types) ? .copy : .move)
+        DropProposal(operation: DropLoader.isExternal(info) ? .copy : .move)
     }
 
     func performDrop(info: DropInfo) -> Bool {
         targeted = false
-        if info.hasItemsConforming(to: DropLoader.types) {
+        if DropLoader.isExternal(info) {
             DropLoader.fileURLs(from: info.itemProviders(for: DropLoader.types)) { urls in
                 Task { await library.handleDrop(urls, target: nil, playlist: playlistID, toEnd: true) }
             }
@@ -270,7 +287,7 @@ struct LibraryDropDelegate: DropDelegate {
     var playlistID: UUID? = nil
     @Binding var targeted: Bool
 
-    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: DropLoader.types) }
+    func validateDrop(info: DropInfo) -> Bool { DropLoader.isExternal(info) }
     func dropEntered(info: DropInfo) {
         DropLoader.bringToFront()
         targeted = true

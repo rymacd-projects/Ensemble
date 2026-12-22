@@ -367,7 +367,7 @@ struct SidebarView: View {
         )) { providers in
             // Files dropped on "Your Music" are added to the library.
             if target == .library,
-               providers.contains(where: { p in DropLoader.types.contains { p.hasItemConformingToTypeIdentifier($0.identifier) } }) {
+               DropLoader.isExternal(providers) {
                 DropLoader.fileURLs(from: providers) { urls in
                     Task { await library.handleDrop(urls, target: nil) }
                 }
@@ -440,7 +440,7 @@ struct SidebarView: View {
             }
         )) { providers in
             // Files from the Desktop, Finder or another player: import them and add them all to this playlist.
-            if providers.contains(where: { p in DropLoader.types.contains { p.hasItemConformingToTypeIdentifier($0.identifier) } }) {
+            if DropLoader.isExternal(providers) {
                 DropLoader.fileURLs(from: providers) { urls in
                     Task { await library.handleDrop(urls, target: nil, playlist: playlist.id) }
                 }

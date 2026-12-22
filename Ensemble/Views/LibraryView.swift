@@ -561,6 +561,12 @@ struct SongRow: View {
         // or drop it onto a playlist in the sidebar.
         .onDrag({
             let provider = NSItemProvider(object: song.id.uuidString as NSString)
+            // Tell drop targets this drag started inside Ensemble, so it never imports a copy.
+            provider.registerDataRepresentation(forTypeIdentifier: DropLoader.internalMarker.identifier,
+                                                visibility: .ownProcess) { completion in
+                completion(Data(), nil)
+                return nil
+            }
             // Also offer the audio file itself so the song can be dropped into a Finder folder.
             let fileURL = song.url
             provider.registerFileRepresentation(forTypeIdentifier: UTType.audio.identifier,
