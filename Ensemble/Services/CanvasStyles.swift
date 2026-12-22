@@ -20,6 +20,8 @@ struct CanvasFrame {
 /// exported MP4, so what you see is what you get.
 enum CanvasStyle: String, CaseIterable, Identifiable {
     case slowZoom, drift, heartbeat, dreamyFloat, glitch, filmGrain, neonPulse, sparkle, lightLeak, vinylSpin
+    // Intense / metal
+    case flyingSparks, hellfire, lightning, shockwave, strobe, earthquake, laserShow, bloodRed
 
     var id: String { rawValue }
 
@@ -35,6 +37,14 @@ enum CanvasStyle: String, CaseIterable, Identifiable {
         case .sparkle: return "Sparkle Fall"
         case .lightLeak: return "Light Leak"
         case .vinylSpin: return "Vinyl Spin"
+        case .flyingSparks: return "Flying Sparks"
+        case .hellfire: return "Hellfire"
+        case .lightning: return "Lightning Storm"
+        case .shockwave: return "Shockwave"
+        case .strobe: return "Strobe"
+        case .earthquake: return "Earthquake"
+        case .laserShow: return "Laser Show"
+        case .bloodRed: return "Blood Red"
         }
     }
 
@@ -50,6 +60,14 @@ enum CanvasStyle: String, CaseIterable, Identifiable {
         case .sparkle: return "sparkles"
         case .lightLeak: return "sun.max.fill"
         case .vinylSpin: return "opticaldisc"
+        case .flyingSparks: return "flame.fill"
+        case .hellfire: return "flame"
+        case .lightning: return "cloud.bolt.fill"
+        case .shockwave: return "dot.radiowaves.left.and.right"
+        case .strobe: return "lightbulb.max.fill"
+        case .earthquake: return "waveform"
+        case .laserShow: return "rays"
+        case .bloodRed: return "drop.fill"
         }
     }
 
@@ -65,6 +83,14 @@ enum CanvasStyle: String, CaseIterable, Identifiable {
         case .sparkle: return "Twinkling sparkles falling over a slow zoom."
         case .lightLeak: return "Warm orange and pink light washes across the picture."
         case .vinylSpin: return "Your photo becomes a spinning record over a blurred backdrop."
+        case .flyingSparks: return "METAL. Grinder sparks blast up and fall in glowing streaks."
+        case .hellfire: return "METAL. A wall of fire at the bottom with embers roaring upward."
+        case .lightning: return "METAL. Dark storm, jagged lightning bolts and white-out flashes."
+        case .shockwave: return "Heavy bass hits: rings blast out and the picture punches and shakes."
+        case .strobe: return "Hard white strobe hits, four per loop. Very intense."
+        case .earthquake: return "The whole picture violently shakes with ghosting and dust."
+        case .laserShow: return "Sweeping red, green and magenta laser beams in the dark."
+        case .bloodRed: return "METAL. Blood-red tint, pounding vignette and dripping streaks."
         }
     }
 
@@ -81,6 +107,14 @@ enum CanvasStyle: String, CaseIterable, Identifiable {
         case .sparkle: CanvasPainter.sparkle(ctx, f)
         case .lightLeak: CanvasPainter.lightLeak(ctx, f)
         case .vinylSpin: CanvasPainter.vinylSpin(ctx, f)
+        case .flyingSparks: CanvasPainter.flyingSparks(ctx, f)
+        case .hellfire: CanvasPainter.hellfire(ctx, f)
+        case .lightning: CanvasPainter.lightning(ctx, f)
+        case .shockwave: CanvasPainter.shockwave(ctx, f)
+        case .strobe: CanvasPainter.strobe(ctx, f)
+        case .earthquake: CanvasPainter.earthquake(ctx, f)
+        case .laserShow: CanvasPainter.laserShow(ctx, f)
+        case .bloodRed: CanvasPainter.bloodRed(ctx, f)
         }
     }
 }
@@ -428,5 +462,273 @@ enum CanvasPainter {
             ctx.fillPath()
         }
         ctx.restoreGState()
+    }
+
+    // MARK: Intense / metal styles
+
+    static func flyingSparks(_ ctx: CGContext, _ f: CanvasFrame) {
+        let k = CGFloat(f.intensity)
+        let w = f.size.width
+        let h = f.size.height
+        let u = w / 1080
+        let p = CGFloat(f.t * 2 * Double.pi)
+        draw(ctx, f.base, f.size, scale: 1.05 + 0.03 * sin(p))
+        fill(ctx, f.size, red: 0.05, green: 0, blue: 0, alpha: 0.45)
+        // Glow where the sparks are born.
+        glow(ctx, center: CGPoint(x: w / 2, y: 0), radius: w * 0.9,
+             color: CGColor(red: 1, green: 0.45, blue: 0.05, alpha: 0.35 + 0.15 * sin(p * 3)))
+        ctx.saveGState()
+        ctx.setBlendMode(.plusLighter)
+        ctx.setLineCap(.round)
+        let count = Int(140 * k)
+        for i in 0..<count {
+            let laps = CGFloat(1 + Int(rnd(i, 1) * 2))
+            let lap: CGFloat = (rnd(i, 2) + CGFloat(f.t) * laps).truncatingRemainder(dividingBy: 1)
+            if lap < 0.03 { continue }
+            let x0: CGFloat = w * (0.5 + (rnd(i, 3) - 0.5) * 0.7)
+            let vx: CGFloat = (rnd(i, 4) - 0.5) * w * 1.1
+            let vy: CGFloat = h * (0.55 + rnd(i, 5) * 0.9)
+            func pos(_ l: CGFloat) -> CGPoint {
+                CGPoint(x: x0 + vx * l, y: vy * l - vy * 1.3 * l * l)
+            }
+            let a = pos(lap)
+            let b = pos(lap - 0.03)
+            let fade: CGFloat = pow(1 - lap, 0.7)
+            let heat: CGFloat = 1 - lap
+            ctx.setStrokeColor(CGColor(red: 1, green: 0.35 + 0.6 * heat, blue: 0.1 + 0.5 * heat * heat, alpha: fade))
+            ctx.setLineWidth((1.5 + rnd(i, 6) * 3.5) * u * (0.4 + fade))
+            ctx.setShadow(offset: .zero, blur: 10 * u, color: CGColor(red: 1, green: 0.5, blue: 0.1, alpha: fade))
+            ctx.move(to: b)
+            ctx.addLine(to: a)
+            ctx.strokePath()
+        }
+        ctx.restoreGState()
+        vignette(ctx, f.size, strength: 0.5)
+    }
+
+    static func hellfire(_ ctx: CGContext, _ f: CanvasFrame) {
+        let k = CGFloat(f.intensity)
+        let w = f.size.width
+        let h = f.size.height
+        let u = w / 1080
+        let p = CGFloat(f.t * 2 * Double.pi)
+        draw(ctx, f.base, f.size, scale: 1.04 + 0.03 * k * (0.5 - 0.5 * cos(p)))
+        fill(ctx, f.size, red: 0.15, green: 0, blue: 0, alpha: 0.35, blend: .multiply)
+        // Wall of fire: overlapping flickering glows along the bottom.
+        let flames = 14
+        for i in 0..<flames {
+            let x: CGFloat = w * (CGFloat(i) + 0.5) / CGFloat(flames)
+            let flick: CGFloat = 0.6 + 0.4 * sin(p * CGFloat(2 + i % 3) + CGFloat(i) * 1.7)
+            let r: CGFloat = w * (0.22 + 0.12 * flick) * (0.8 + 0.4 * k)
+            glow(ctx, center: CGPoint(x: x, y: h * 0.02 * flick), radius: r * 2.2,
+                 color: CGColor(red: 1, green: 0.30, blue: 0.02, alpha: 0.55 * flick))
+            glow(ctx, center: CGPoint(x: x, y: 0), radius: r,
+                 color: CGColor(red: 1, green: 0.85, blue: 0.3, alpha: 0.5 * flick))
+        }
+        // Embers.
+        ctx.saveGState()
+        ctx.setBlendMode(.plusLighter)
+        let count = Int(90 * k)
+        for i in 0..<count {
+            let laps = CGFloat(1 + Int(rnd(i, 1) * 2))
+            let lap: CGFloat = (rnd(i, 2) + CGFloat(f.t) * laps).truncatingRemainder(dividingBy: 1)
+            let x: CGFloat = rnd(i, 3) * w + sin(p * laps * 2 + CGFloat(i)) * 40 * u * lap
+            let y: CGFloat = lap * h * 1.05
+            let r: CGFloat = (1.5 + rnd(i, 4) * 4) * u * (1 - lap * 0.6)
+            let a: CGFloat = (1 - lap) * (0.6 + 0.4 * sin(p * 4 * laps + CGFloat(i)))
+            ctx.setShadow(offset: .zero, blur: r * 4, color: CGColor(red: 1, green: 0.5, blue: 0.1, alpha: a))
+            ctx.setFillColor(CGColor(red: 1, green: 0.55 + 0.4 * (1 - lap), blue: 0.15, alpha: max(0, a)))
+            ctx.fillEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
+        }
+        ctx.restoreGState()
+        vignette(ctx, f.size, strength: 0.55)
+    }
+
+    static func lightning(_ ctx: CGContext, _ f: CanvasFrame) {
+        let k = CGFloat(f.intensity)
+        let w = f.size.width
+        let h = f.size.height
+        let u = w / 1080
+        let p = CGFloat(f.t * 2 * Double.pi)
+        let flash: CGFloat = pow(max(0, sin(p * 2 - 0.4)), 18)   // two strikes per loop
+        let strike = Int(f.t * 2 + 0.2)
+        draw(ctx, f.base, f.size, scale: 1.04 + 0.02 * flash)
+        fill(ctx, f.size, red: 0.02, green: 0.03, blue: 0.10, alpha: 0.55 * (1 - flash))
+        fill(ctx, f.size, red: 0.55, green: 0.65, blue: 1, alpha: 0.12, blend: .screen)
+        if flash > 0.12 {
+            for b in 0..<3 {
+                let seed = strike * 31 + b * 7
+                var x: CGFloat = w * (0.15 + rnd(seed, 1) * 0.7)
+                var y: CGFloat = h
+                let path = CGMutablePath()
+                path.move(to: CGPoint(x: x, y: y))
+                var branch: [CGPoint] = []
+                var n = 0
+                while y > h * 0.1 {
+                    y -= (40 + rnd(seed + n, 2) * 80) * u
+                    x += (rnd(seed + n, 3) - 0.5) * 150 * u
+                    path.addLine(to: CGPoint(x: x, y: y))
+                    if n == 4 { branch.append(CGPoint(x: x, y: y)) }
+                    n += 1
+                }
+                if let start = branch.first {
+                    var bx = start.x
+                    var by = start.y
+                    path.move(to: start)
+                    for m in 0..<5 {
+                        by -= (30 + rnd(seed + m, 4) * 50) * u
+                        bx += (rnd(seed + m, 5) - 0.2) * 130 * u
+                        path.addLine(to: CGPoint(x: bx, y: by))
+                    }
+                }
+                ctx.saveGState()
+                ctx.setBlendMode(.plusLighter)
+                ctx.setLineJoin(.round)
+                ctx.setShadow(offset: .zero, blur: 40 * u, color: CGColor(red: 0.6, green: 0.7, blue: 1, alpha: 1))
+                ctx.setStrokeColor(CGColor(red: 0.7, green: 0.8, blue: 1, alpha: flash))
+                ctx.setLineWidth(10 * u)
+                ctx.addPath(path); ctx.strokePath()
+                ctx.setShadow(offset: .zero, blur: 0, color: nil)
+                ctx.setStrokeColor(CGColor(red: 1, green: 1, blue: 1, alpha: flash))
+                ctx.setLineWidth(3.5 * u)
+                ctx.addPath(path); ctx.strokePath()
+                ctx.restoreGState()
+            }
+        }
+        fill(ctx, f.size, red: 1, green: 1, blue: 1, alpha: 0.55 * k * flash, blend: .screen)
+    }
+
+    static func shockwave(_ ctx: CGContext, _ f: CanvasFrame) {
+        let k = CGFloat(f.intensity)
+        let w = f.size.width
+        let h = f.size.height
+        let u = w / 1080
+        let hits: CGFloat = 3
+        let phase: CGFloat = (CGFloat(f.t) * hits).truncatingRemainder(dividingBy: 1)   // 0 at each hit
+        let punch: CGFloat = pow(1 - phase, 4)
+        let step = f.step
+        let sx: CGFloat = (rnd(step, 1) - 0.5) * w * 0.03 * k * punch
+        let sy: CGFloat = (rnd(step, 2) - 0.5) * h * 0.02 * k * punch
+        draw(ctx, f.base, f.size, scale: 1.04 + 0.08 * k * punch, dx: sx, dy: sy)
+        let center = CGPoint(x: w / 2, y: h / 2)
+        let diag = hypot(w, h)
+        ctx.saveGState()
+        ctx.setBlendMode(.plusLighter)
+        for ring in 0..<3 {
+            let q: CGFloat = phase * 0.8 + CGFloat(ring) * 0.0
+            let r: CGFloat = (phase + CGFloat(ring) * 0.12).truncatingRemainder(dividingBy: 1.0) * diag * 0.6
+            if ring > 0 && phase < CGFloat(ring) * 0.12 { continue }
+            let a: CGFloat = max(0, 1 - (r / (diag * 0.6))) * (1 - CGFloat(ring) * 0.3)
+            _ = q
+            ctx.setShadow(offset: .zero, blur: 30 * u, color: CGColor(red: 0.4, green: 0.8, blue: 1, alpha: a))
+            ctx.setStrokeColor(CGColor(red: 0.8, green: 0.95, blue: 1, alpha: a))
+            ctx.setLineWidth((16 - CGFloat(ring) * 4) * u * (0.5 + a))
+            ctx.strokeEllipse(in: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2))
+        }
+        ctx.restoreGState()
+        fill(ctx, f.size, red: 1, green: 1, blue: 1, alpha: 0.25 * k * punch * punch, blend: .screen)
+        vignette(ctx, f.size, strength: 0.35 + 0.3 * punch)
+    }
+
+    static func strobe(_ ctx: CGContext, _ f: CanvasFrame) {
+        let k = CGFloat(f.intensity)
+        let p = CGFloat(f.t * 2 * Double.pi)
+        let hit: CGFloat = pow(max(0, sin(p * 4)), 10)   // four hits per loop
+        draw(ctx, f.base, f.size, scale: 1.03 + 0.03 * hit)
+        fill(ctx, f.size, red: 0, green: 0, blue: 0, alpha: 0.5 * (1 - hit))
+        fill(ctx, f.size, red: 1, green: 1, blue: 1, alpha: min(0.85, 0.7 * k) * hit, blend: .screen)
+        vignette(ctx, f.size, strength: 0.4)
+    }
+
+    static func earthquake(_ ctx: CGContext, _ f: CanvasFrame) {
+        let k = CGFloat(f.intensity)
+        let w = f.size.width
+        let h = f.size.height
+        let u = w / 1080
+        let p = CGFloat(f.t * 2 * Double.pi)
+        let surge: CGFloat = 0.5 + 0.5 * sin(p * 2)
+        let amp: CGFloat = (0.6 + 0.8 * surge) * k
+        let dx: CGFloat = (sin(p * 29) + 0.6 * sin(p * 43)) * w * 0.012 * amp
+        let dy: CGFloat = (sin(p * 37) + 0.6 * sin(p * 23)) * h * 0.008 * amp
+        draw(ctx, f.base, f.size, scale: 1.10, dx: dx, dy: dy)
+        draw(ctx, f.base, f.size, scale: 1.10, dx: -dx * 1.6, dy: -dy * 1.6, alpha: 0.30, blend: .screen)
+        fill(ctx, f.size, red: 0.1, green: 0.07, blue: 0.04, alpha: 0.30)
+        // Falling dust.
+        ctx.saveGState()
+        for i in 0..<Int(120 * k) {
+            let lap: CGFloat = (rnd(i, 1) + CGFloat(f.t) * CGFloat(1 + i % 2)).truncatingRemainder(dividingBy: 1)
+            let x: CGFloat = rnd(i, 2) * w
+            let y: CGFloat = h - lap * h * 1.05
+            let r: CGFloat = (1 + rnd(i, 3) * 3) * u
+            ctx.setFillColor(CGColor(red: 0.8, green: 0.7, blue: 0.55, alpha: 0.35 * (1 - lap)))
+            ctx.fillEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
+        }
+        ctx.restoreGState()
+        vignette(ctx, f.size, strength: 0.55)
+    }
+
+    static func laserShow(_ ctx: CGContext, _ f: CanvasFrame) {
+        let k = CGFloat(f.intensity)
+        let w = f.size.width
+        let h = f.size.height
+        let u = w / 1080
+        let p = CGFloat(f.t * 2 * Double.pi)
+        draw(ctx, f.base, f.size, scale: 1.04)
+        fill(ctx, f.size, red: 0, green: 0, blue: 0.03, alpha: 0.55)
+        let colors: [CGColor] = [CGColor(red: 1, green: 0.1, blue: 0.2, alpha: 1),
+                                 CGColor(red: 0.1, green: 1, blue: 0.4, alpha: 1),
+                                 CGColor(red: 1, green: 0.1, blue: 0.9, alpha: 1)]
+        ctx.saveGState()
+        ctx.setBlendMode(.plusLighter)
+        ctx.setLineCap(.round)
+        let beams = Int(8 * min(k, 1.5))
+        for i in 0..<beams {
+            let originX: CGFloat = w * (CGFloat(i % 4) + 0.5) / 4
+            let fromBottom = i % 2 == 0
+            let origin = CGPoint(x: originX, y: fromBottom ? 0 : h)
+            let base: CGFloat = fromBottom ? CGFloat.pi / 2 : -CGFloat.pi / 2
+            let angle: CGFloat = base + sin(p * CGFloat(1 + i % 3) + CGFloat(i) * 1.3) * 0.75
+            let end = CGPoint(x: origin.x + cos(angle) * h * 2, y: origin.y + sin(angle) * h * 2)
+            let color = colors[i % 3]
+            ctx.setShadow(offset: .zero, blur: 28 * u, color: color)
+            ctx.setStrokeColor(color.copy(alpha: 0.85) ?? color)
+            ctx.setLineWidth(6 * u)
+            ctx.move(to: origin); ctx.addLine(to: end); ctx.strokePath()
+            ctx.setShadow(offset: .zero, blur: 0, color: nil)
+            ctx.setStrokeColor(CGColor(red: 1, green: 1, blue: 1, alpha: 0.8))
+            ctx.setLineWidth(2 * u)
+            ctx.move(to: origin); ctx.addLine(to: end); ctx.strokePath()
+        }
+        ctx.restoreGState()
+        vignette(ctx, f.size, strength: 0.4)
+    }
+
+    static func bloodRed(_ ctx: CGContext, _ f: CanvasFrame) {
+        let k = CGFloat(f.intensity)
+        let w = f.size.width
+        let h = f.size.height
+        let u = w / 1080
+        let p = CGFloat(f.t * 2 * Double.pi)
+        let beat: CGFloat = pow(max(0, sin(p * 2)), 8)
+        draw(ctx, f.base, f.size, scale: 1.05 + 0.04 * k * beat)
+        fill(ctx, f.size, red: 0.75, green: 0, blue: 0.03, alpha: 0.45, blend: .multiply)
+        fill(ctx, f.size, red: 0.9, green: 0, blue: 0.05, alpha: 0.18 + 0.15 * beat, blend: .screen)
+        // Drips running down from the top edge.
+        ctx.saveGState()
+        ctx.setLineCap(.round)
+        for i in 0..<Int(16 * k) {
+            let x: CGFloat = w * (CGFloat(i) + 0.3 + rnd(i, 1) * 0.4) / CGFloat(max(1, Int(16 * k)))
+            let lap: CGFloat = (rnd(i, 2) + CGFloat(f.t)).truncatingRemainder(dividingBy: 1)
+            let length: CGFloat = lap * h * (0.15 + 0.35 * rnd(i, 3))
+            let fade: CGFloat = 1 - pow(lap, 3)
+            ctx.setStrokeColor(CGColor(red: 0.55, green: 0, blue: 0.02, alpha: 0.9 * fade))
+            ctx.setLineWidth((5 + rnd(i, 4) * 9) * u)
+            ctx.move(to: CGPoint(x: x, y: h)); ctx.addLine(to: CGPoint(x: x, y: h - length)); ctx.strokePath()
+            ctx.setFillColor(CGColor(red: 0.6, green: 0, blue: 0.02, alpha: 0.9 * fade))
+            let r: CGFloat = (7 + rnd(i, 4) * 6) * u
+            ctx.fillEllipse(in: CGRect(x: x - r, y: h - length - r, width: r * 2, height: r * 2))
+        }
+        ctx.restoreGState()
+        vignette(ctx, f.size, strength: 0.6 + 0.25 * beat)
     }
 }
