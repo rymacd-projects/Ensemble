@@ -22,7 +22,7 @@ struct LibraryView: View {
     private var selection: UUID? { player.selectedSongID }
     @State private var dropTargeted = false
     @State private var endDropTargeted = false
-    @State private var songToDelete: Song?
+    @State private var songsToDelete: [Song] = []
     @State private var columnDropTarget: String?
     @State private var showAddColumn = false
     @State private var newColumnName = ""
@@ -112,19 +112,85 @@ struct LibraryView: View {
                                                               selected: selection,
                                                               playlistID: playlistID,
                                                               targeted: $dropTargeted))
-        .alert("Delete this song?", isPresented: Binding(get: { songToDelete != nil },
-                                                          set: { if !$0 { songToDelete = nil } })) {
+        .alert(songsToDelete.count > 1 ? "Delete \(songsToDelete.count) songs?" : "Delete this song?",
+               isPresented: Binding(get: { !songsToDelete.isEmpty },
+                                    set: { if !$0 { songsToDelete = [] } })) {
             Button("Delete", role: .destructive) {
-                if let song = songToDelete {
-                    player.stopIfNeeded(removed: [song.id])
-                    library.delete([song.id])
-                    master.forget([song.id])
-                }
-                songToDelete = nil
+                let ids = Set(songsToDelete.map(\.id))
+                player.stopIfNeeded(removed: ids)
+                library.delete(ids)
+                master.forget(ids)
+                songsToDelete = []
             }
-            Button("Cancel", role: .cancel) { songToDelete = nil }
+            Button("Cancel", role: .cancel) { songsToDelete = [] }
         } message: {
-            Text("\"\(songToDelete?.displayName ?? "")\" will be removed from Ensemble and all playlists. Your original file is not touched.")
+            Text(songsToDelete.count > 1
+                 ? "These songs will be removed from Ensemble and all playlists. Your original files are not touched."
+                 : "\"\(songsToDelete.first?.displayName ?? "")\" will be removed from Ensemble and all playlists. Your original file is not touched.")
+        }
+        // Familiar Mac keys: Cmd-C copies the highlighted songs, Cmd-V pastes them (or files),
+        // Delete removes them from the playlist, Cmd-Delete deletes them from Ensemble.
+        .onReceive(NotificationCenter.default.publisher(for: .ensembleCopy)) { _ in copySelection() }
+        .onReceive(NotificationCenter.default.publisher(for: .ensemblePaste)) { _ in pasteIntoList() }
+        .onReceive(NotificationCenter.default.publisher(for: .ensembleDelete)) { note in
+            deleteSelection(fromLibrary: (note.object as? Bool) ?? false)
+        }
+    }
+
+    /// Click, Shift-click (range) or Command-click (add/remove one), like Finder and Apple Music.
+    private func clicked(_ song: Song, in songs: [Song]) {
+        let flags = NSEvent.modifierFlags
+        if flags.contains(.shift) {
+            player.extendSelection(to: song, in: songs)
+        } else if flags.contains(.command) {
+            player.toggleSelection(song, in: songs)
+        } else {
+            player.select(song, in: songs)
+        }
+    }
+
+    /// The highlighted songs if the clicked one is among them, otherwise just the clicked one.
+    private func requestDelete(_ song: Song, in songs: [Song]) {
+        if player.selectedIDs.contains(song.id), player.selectedIDs.count > 1 {
+            songsToDelete = songs.filter { player.selectedIDs.contains($0.id) }
+        } else {
+            songsToDelete = [song]
+        }
+    }
+
+    private var highlighted: [Song] { shown.filter { player.selectedIDs.contains($0.id) } }
+
+    private func copySelection() {
+        let songs = highlighted
+        guard !songs.isEmpty else { return }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(songs.map { $0.id.uuidString }.joined(separator: "\n"), forType: DropLoader.songsPasteboardType)
+        pb.setString(songs.map(\.displayName).joined(separator: "\n"), forType: .string)
+        pb.writeObjects(songs.map { $0.url as NSURL })   // paste in Finder to copy the files
+    }
+
+    private func pasteIntoList() {
+        let pb = NSPasteboard.general
+        if let text = pb.string(forType: DropLoader.songsPasteboardType) {
+            // Songs copied inside Ensemble: they can only be pasted into a playlist (never twice in the library).
+            if let playlistID { library.requestAdd(DropLoader.songIDs(from: text), toPlaylist: playlistID) }
+            return
+        }
+        let urls = (pb.readObjects(forClasses: [NSURL.self],
+                                   options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+        guard !urls.isEmpty else { return }
+        Task { await library.handleDrop(urls, target: nil, playlist: playlistID) }
+    }
+
+    private func deleteSelection(fromLibrary: Bool) {
+        let songs = highlighted
+        guard !songs.isEmpty else { return }
+        if let playlistID, !fromLibrary {
+            for song in songs { library.remove(song.id, fromPlaylist: playlistID) }
+            player.stopIfNeeded(removed: [])
+        } else {
+            songsToDelete = songs
         }
     }
 
@@ -145,9 +211,9 @@ struct LibraryView: View {
                             queue: songs,
                             playlistID: playlistID,
                             canReorder: canReorder,
-                            isSelected: selection == song.id,
-                            onSelect: { player.select(song, in: songs) },
-                            onDelete: { songToDelete = song })
+                            isSelected: player.selectedIDs.contains(song.id),
+                            onSelect: { clicked(song, in: songs) },
+                            onDelete: { requestDelete(song, in: songs) })
                 }
                 // Drop a song here to send it to the very bottom.
                 Rectangle()
@@ -524,6 +590,14 @@ struct SongRow: View {
 
     private var isCurrent: Bool { player.currentID == song.id }
 
+    /// The highlighted songs if this row is among them, otherwise just this row.
+    private var targets: [Song] {
+        if player.selectedIDs.contains(song.id), player.selectedIDs.count > 1 {
+            return queue.filter { player.selectedIDs.contains($0.id) }
+        }
+        return [song]
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             artCell
@@ -560,25 +634,29 @@ struct SongRow: View {
         // Drag the row (grab anywhere outside a text field) to reorder it
         // or drop it onto a playlist in the sidebar.
         .onDrag({
-            let provider = NSItemProvider(object: song.id.uuidString as NSString)
+            // Dragging a highlighted row takes every highlighted song with it (one id per line).
+            let dragged = targets
+            let provider = NSItemProvider(object: dragged.map { $0.id.uuidString }.joined(separator: "\n") as NSString)
             // Tell drop targets this drag started inside Ensemble, so it never imports a copy.
             provider.registerDataRepresentation(forTypeIdentifier: DropLoader.internalMarker.identifier,
                                                 visibility: .ownProcess) { completion in
                 completion(Data(), nil)
                 return nil
             }
-            // Also offer the audio file itself so the song can be dropped into a Finder folder.
-            let fileURL = song.url
-            provider.registerFileRepresentation(forTypeIdentifier: UTType.audio.identifier,
-                                                fileOptions: [],
-                                                visibility: .all) { completion in
-                completion(fileURL, true, nil)
-                return nil
+            if dragged.count == 1 {
+                // Also offer the audio file itself so the song can be dropped into a Finder folder.
+                let fileURL = song.url
+                provider.registerFileRepresentation(forTypeIdentifier: UTType.audio.identifier,
+                                                    fileOptions: [],
+                                                    visibility: .all) { completion in
+                    completion(fileURL, true, nil)
+                    return nil
+                }
+                provider.suggestedName = song.originalName
             }
-            provider.suggestedName = song.originalName
             return provider
         }, preview: {
-            Text(song.displayName)
+            Text(targets.count > 1 ? "\(targets.count) songs" : song.displayName)
                 .font(.system(size: 13, weight: .semibold))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -691,16 +769,18 @@ struct SongRow: View {
         Button("Play") { play() }
         Menu("Add to Playlist") {
             ForEach(library.playlists) { playlist in
-                Button(playlist.name) { library.add(song.id, toPlaylist: playlist.id) }
+                Button(playlist.name) { library.requestAdd(targets.map(\.id), toPlaylist: playlist.id) }
             }
             if !library.playlists.isEmpty { Divider() }
             Button("New Playlist…") {
                 let playlist = library.createPlaylist(named: "New Playlist")
-                library.add(song.id, toPlaylist: playlist.id)
+                library.add(targets.map(\.id), toPlaylist: playlist.id)
             }
         }
         if let playlistID {
-            Button("Remove from This Playlist") { library.remove(song.id, fromPlaylist: playlistID) }
+            Button(targets.count > 1 ? "Remove \(targets.count) Songs from This Playlist" : "Remove from This Playlist") {
+                for t in targets { library.remove(t.id, fromPlaylist: playlistID) }
+            }
         }
         if canReorder {
             Menu("Move") {
@@ -721,7 +801,7 @@ struct SongRow: View {
         Button("Re-detect BPM and Key") { library.analyze(song.id) }
         Button("Show File in Finder") { NSWorkspace.shared.activateFileViewerSelecting([song.url]) }
         Divider()
-        Button("Delete from Ensemble…", role: .destructive) { onDelete() }
+        Button(targets.count > 1 ? "Delete \(targets.count) Songs from Ensemble…" : "Delete from Ensemble…", role: .destructive) { onDelete() }
     }
 
     private func play() {

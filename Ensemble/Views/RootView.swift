@@ -240,6 +240,19 @@ struct SidebarView: View {
             Spacer(minLength: 0)
         }
         .background(Theme.sidebar)
+        .alert("Already in this playlist",
+               isPresented: Binding(get: { library.pendingAdd != nil },
+                                    set: { if !$0 { library.pendingAdd = nil } })) {
+            Button("Add Anyway") {
+                if let p = library.pendingAdd { library.add(p.ids, toPlaylist: p.playlistID) }
+                library.pendingAdd = nil
+            }
+            Button("Cancel", role: .cancel) { library.pendingAdd = nil }
+        } message: {
+            let p = library.pendingAdd
+            let many = (p?.names.count ?? 1) > 1
+            Text("\(p?.names.joined(separator: ", ") ?? "That song") \(many ? "are" : "is") already in \"\(p?.playlistName ?? "this playlist")\". Do you want to add \(many ? "them" : "it") anyway?")
+        }
         .alert("Are you sure?", isPresented: Binding(get: { deleting != nil },
                                                       set: { if !$0 { deleting = nil } })) {
             Button("Yes", role: .destructive) {
@@ -386,7 +399,7 @@ struct SidebarView: View {
                     return
                 }
                 Task { @MainActor in draggingTab = nil }
-                guard let songID = UUID(uuidString: text) else { return }
+                guard let songID = DropLoader.songIDs(from: text).first else { return }
                 Task { @MainActor in
                     switch target {
                     case .upload: library.uploadQueue.insert(songID)
@@ -448,8 +461,11 @@ struct SidebarView: View {
             }
             guard let provider = providers.first else { return false }
             _ = provider.loadObject(ofClass: NSString.self) { object, _ in
-                guard let text = object as? String, let songID = UUID(uuidString: text) else { return }
-                Task { @MainActor in library.add(songID, toPlaylist: playlist.id) }
+                guard let text = object as? String else { return }
+                let ids = DropLoader.songIDs(from: text)
+                guard !ids.isEmpty else { return }
+                // Every dragged song is added (once) to this playlist; one with the same name asks first.
+                Task { @MainActor in library.requestAdd(ids, toPlaylist: playlist.id) }
             }
             return true
         }

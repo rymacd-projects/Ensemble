@@ -134,6 +134,13 @@ enum DropLoader {
     /// without this marker a reorder would look like files from outside and import a copy.
     static let internalMarker = UTType(exportedAs: "com.ensemble.internal-drag", conformingTo: .data)
 
+    /// Songs dragged inside Ensemble are sent as one UUID per line.
+    static func songIDs(from text: String) -> [UUID] {
+        text.split(whereSeparator: \.isNewline).compactMap { UUID(uuidString: String($0)) }
+    }
+
+    static let songsPasteboardType = NSPasteboard.PasteboardType("com.ensemble.songs")
+
     /// True only for files dragged in from outside the app.
     static func isExternal(_ info: DropInfo) -> Bool {
         info.hasItemsConforming(to: types) && !info.hasItemsConforming(to: [internalMarker])
@@ -233,8 +240,9 @@ struct RowDropDelegate: DropDelegate {
                 if text.hasPrefix("art:"), let artID = UUID(uuidString: String(text.dropFirst(4))) {
                     // A cover-art picture dropped on this song becomes its cover.
                     if let song = library.song(songID) { artwork.assign(artID, to: song, library: library) }
-                } else if canReorder, let dragged = UUID(uuidString: text) {
-                    library.move(dragged, before: songID, in: playlistID)
+                } else if canReorder {
+                    let dragged = DropLoader.songIDs(from: text)
+                    if !dragged.isEmpty { library.move(dragged, before: songID, in: playlistID) }
                 }
             }
         }
@@ -273,8 +281,10 @@ struct EndDropDelegate: DropDelegate {
         guard canReorder else { return false }
         guard let provider = info.itemProviders(for: [.plainText]).first else { return false }
         _ = provider.loadObject(ofClass: NSString.self) { object, _ in
-            guard let text = object as? String, let dragged = UUID(uuidString: text) else { return }
-            Task { @MainActor in library.reposition(dragged, .bottom, in: playlistID) }
+            guard let text = object as? String else { return }
+            let dragged = DropLoader.songIDs(from: text)
+            guard !dragged.isEmpty else { return }
+            Task { @MainActor in library.move(dragged, before: nil, in: playlistID) }
         }
         return true
     }
@@ -448,7 +458,7 @@ struct SongContextMenu: ViewModifier {
             .contextMenu {
                 Menu("Add to Playlist") {
                     ForEach(library.playlists) { playlist in
-                        Button(playlist.name) { library.add(song.id, toPlaylist: playlist.id) }
+                        Button(playlist.name) { library.requestAdd([song.id], toPlaylist: playlist.id) }
                     }
                     if !library.playlists.isEmpty { Divider() }
                     Button("New Playlist…") {

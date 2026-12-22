@@ -93,6 +93,8 @@ final class LibraryStore: ObservableObject {
     func importFiles(_ urls: [URL], playlist: UUID? = nil, before: UUID? = nil, toEnd: Bool = false) async {
         var failed: [String] = []
         // Where the new songs land. Each song appears the moment it is ready, in dropped order.
+        // A file that is already in Ensemble (same name and size) is never added twice: the
+        // existing song is used instead (and added to the playlist if the drop was onto one).
         var libraryIndex = 0
         if playlist == nil {
             if let before, let i = songs.firstIndex(where: { $0.id == before }) { libraryIndex = i }
@@ -108,15 +110,26 @@ final class LibraryStore: ObservableObject {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             guard Self.audioExtensions.contains(url.pathExtension.lowercased()) else { continue }
+            let key = url.standardizedFileURL.path
+            guard !importing.contains(key) else { continue }   // the same file twice at once
+            importing.insert(key)
+            defer { importing.remove(key) }
             do {
-                let song = try await makeSong(from: url)
-                songs.insert(song, at: min(libraryIndex, songs.count))
-                libraryIndex += 1
-                if let playlist, let p = playlists.firstIndex(where: { $0.id == playlist }) {
-                    playlists[p].songIDs.insert(song.id, at: min(playlistIndex, playlists[p].songIDs.count))
+                let songID: UUID
+                if let existing = existingSong(for: url) {
+                    songID = existing.id
+                } else {
+                    let song = try await makeSong(from: url)
+                    songs.insert(song, at: min(libraryIndex, songs.count))
+                    libraryIndex += 1
+                    analyze(song.id)
+                    songID = song.id
+                }
+                if let playlist, let p = playlists.firstIndex(where: { $0.id == playlist }),
+                   !playlists[p].songIDs.contains(songID) {
+                    playlists[p].songIDs.insert(songID, at: min(playlistIndex, playlists[p].songIDs.count))
                     playlistIndex += 1
                 }
-                analyze(song.id)
             } catch {
                 failed.append(url.lastPathComponent)
             }
@@ -196,6 +209,18 @@ final class LibraryStore: ObservableObject {
             }
         }
         return result
+    }
+
+    private var importing = Set<String>()
+
+    /// A song already in the library that came from this same file (same file name and size).
+    private func existingSong(for url: URL) -> Song? {
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
+        return songs.first { song in
+            guard song.originalName == url.lastPathComponent else { return false }
+            let stored = (try? song.url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
+            return stored == size
+        }
     }
 
     private func makeSong(from source: URL) async throws -> Song {
@@ -300,20 +325,26 @@ final class LibraryStore: ObservableObject {
     // MARK: - Ordering and playlists
 
     /// Moves a song so it sits just before `target`, in the main library or a playlist.
-    func move(_ id: UUID, before target: UUID, in playlistID: UUID?) {
-        guard id != target else { return }
+    /// Moves songs inside the list you are looking at so they land just above `target`
+    /// (or at the very bottom when `target` is nil). Only songs already in that list move: this
+    /// never adds a song to a playlist and never creates a second copy of anything.
+    func move(_ ids: [UUID], before target: UUID?, in playlistID: UUID?) {
+        let moving = Set(ids)
+        if let target, moving.contains(target) { return }
         if let playlistID, let p = playlists.firstIndex(where: { $0.id == playlistID }) {
-            var ids = playlists[p].songIDs
-            guard let from = ids.firstIndex(of: id) else { return }
-            ids.remove(at: from)
-            let to = ids.firstIndex(of: target) ?? ids.endIndex
-            ids.insert(id, at: to)
-            playlists[p].songIDs = ids
+            var list = playlists[p].songIDs
+            let items = list.filter { moving.contains($0) }
+            guard !items.isEmpty else { return }
+            list.removeAll { moving.contains($0) }
+            let at = target.flatMap { list.firstIndex(of: $0) } ?? list.endIndex
+            list.insert(contentsOf: items, at: at)
+            playlists[p].songIDs = list
         } else {
-            guard let from = songs.firstIndex(where: { $0.id == id }) else { return }
-            let moving = songs.remove(at: from)
-            let to = songs.firstIndex(where: { $0.id == target }) ?? songs.endIndex
-            songs.insert(moving, at: to)
+            let items = songs.filter { moving.contains($0.id) }
+            guard !items.isEmpty else { return }
+            songs.removeAll { moving.contains($0.id) }
+            let at = target.flatMap { t in songs.firstIndex { $0.id == t } } ?? songs.endIndex
+            songs.insert(contentsOf: items, at: at)
         }
         scheduleSave()
     }
@@ -370,6 +401,60 @@ final class LibraryStore: ObservableObject {
               !playlists[i].songIDs.contains(songID) else { return }
         playlists[i].songIDs.insert(songID, at: 0)   // newest on top, like the library
         scheduleSave()
+    }
+
+    /// Adds several songs to a playlist (newest on top). A song already in it is skipped.
+    func add(_ ids: [UUID], toPlaylist id: UUID) {
+        guard let i = playlists.firstIndex(where: { $0.id == id }) else { return }
+        var seen = Set(playlists[i].songIDs)
+        var fresh: [UUID] = []
+        for sid in ids where !seen.contains(sid) && song(sid) != nil {
+            seen.insert(sid)
+            fresh.append(sid)
+        }
+        guard !fresh.isEmpty else { return }
+        playlists[i].songIDs.insert(contentsOf: fresh, at: 0)
+        scheduleSave()
+    }
+
+    struct PendingAdd: Identifiable {
+        let id = UUID()
+        let ids: [UUID]
+        let playlistID: UUID
+        let playlistName: String
+        let names: [String]
+    }
+
+    /// Set when songs dragged into a playlist match one already there by name; the sidebar shows
+    /// an "Add anyway?" alert for it.
+    @Published var pendingAdd: PendingAdd?
+
+    private func nameKey(_ s: Song) -> String {
+        s.displayName.trimmingCharacters(in: .whitespaces).lowercased()
+    }
+
+    /// Adds songs to a playlist, but first asks if one with the same name is already there.
+    func requestAdd(_ ids: [UUID], toPlaylist id: UUID) {
+        guard let i = playlists.firstIndex(where: { $0.id == id }) else { return }
+        let inside = songs(in: playlists[i])
+        let insideIDs = Set(inside.map(\.id))
+        let insideNames = Set(inside.map { nameKey($0) })
+        var clear: [UUID] = []
+        var conflicts: [Song] = []
+        var already: [Song] = []
+        for sid in ids {
+            guard let s = song(sid) else { continue }
+            if insideIDs.contains(sid) { already.append(s) }
+            else if insideNames.contains(nameKey(s)) { conflicts.append(s) }
+            else { clear.append(sid) }
+        }
+        add(clear, toPlaylist: id)
+        if !conflicts.isEmpty {
+            pendingAdd = PendingAdd(ids: conflicts.map(\.id), playlistID: id,
+                                    playlistName: playlists[i].name, names: conflicts.map(\.displayName))
+        } else if let first = already.first, clear.isEmpty {
+            message = "\"\(first.displayName)\" is already in \"\(playlists[i].name)\"."
+        }
     }
 
     func remove(_ songID: UUID, fromPlaylist id: UUID) {

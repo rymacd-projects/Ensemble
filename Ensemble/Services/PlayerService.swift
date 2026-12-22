@@ -38,6 +38,9 @@ final class PlayerService: ObservableObject {
     /// The song highlighted in whichever tab you're on, plus the list it was picked from.
     /// Space starts it (when nothing is loaded) and Enter plays it.
     @Published private(set) var selectedSongID: UUID?
+    /// Every highlighted song (Shift-click for a range, Command-click to add or remove one).
+    @Published private(set) var selectedIDs: Set<UUID> = []
+    private var anchorID: UUID?
     private var selectedQueue: [Song] = []
 
     private var queue: [Song] = []
@@ -100,7 +103,45 @@ final class PlayerService: ObservableObject {
 
     func select(_ song: Song, in list: [Song]) {
         selectedSongID = song.id
+        selectedIDs = [song.id]
+        anchorID = song.id
         selectedQueue = list
+    }
+
+    /// Shift-click: highlight everything from the anchor song to this one.
+    func extendSelection(to song: Song, in list: [Song]) {
+        selectedQueue = list
+        guard let anchor = anchorID ?? selectedSongID,
+              let a = list.firstIndex(where: { $0.id == anchor }),
+              let b = list.firstIndex(where: { $0.id == song.id }) else {
+            select(song, in: list)
+            return
+        }
+        anchorID = anchor
+        selectedIDs = Set(list[min(a, b)...max(a, b)].map(\.id))
+        selectedSongID = song.id
+    }
+
+    /// Command-click: add or remove one song from the highlight.
+    func toggleSelection(_ song: Song, in list: [Song]) {
+        selectedQueue = list
+        if selectedIDs.contains(song.id) {
+            selectedIDs.remove(song.id)
+        } else {
+            selectedIDs.insert(song.id)
+        }
+        anchorID = song.id
+        selectedSongID = song.id
+    }
+
+    /// Command-A.
+    @discardableResult
+    func selectAll() -> Bool {
+        guard !selectedQueue.isEmpty else { return false }
+        selectedIDs = Set(selectedQueue.map(\.id))
+        if selectedSongID == nil { selectedSongID = selectedQueue.first?.id }
+        anchorID = anchorID ?? selectedQueue.first?.id
+        return true
     }
 
     /// Enter: play the selected song from the start (or restart the current song if nothing is selected).
@@ -119,11 +160,17 @@ final class PlayerService: ObservableObject {
 
     /// Up/Down arrows move the highlight through the list you're looking at.
     @discardableResult
-    func moveSelection(by step: Int) -> Bool {
+    func moveSelection(by step: Int, extend: Bool = false) -> Bool {
         guard !selectedQueue.isEmpty else { return false }
         let index = selectedQueue.firstIndex { $0.id == selectedSongID }
         let target = index.map { min(max(0, $0 + step), selectedQueue.count - 1) } ?? 0
-        selectedSongID = selectedQueue[target].id
+        let song = selectedQueue[target]
+        if extend {
+            // Shift-Up / Shift-Down grows or shrinks the highlight from the anchor.
+            extendSelection(to: song, in: selectedQueue)
+        } else {
+            select(song, in: selectedQueue)
+        }
         return true
     }
 
@@ -173,6 +220,7 @@ final class PlayerService: ObservableObject {
     /// Call when songs are deleted so the player never points at a missing file.
     func stopIfNeeded(removed ids: Set<UUID>) {
         if let selected = selectedSongID, ids.contains(selected) { selectedSongID = nil }
+        selectedIDs.subtract(ids)
         selectedQueue.removeAll { ids.contains($0.id) }
         guard let currentID, ids.contains(currentID) else { return }
         player.pause()
@@ -336,6 +384,19 @@ final class PlayerService: ObservableObject {
                     case 123: self.previous(); return nil
                     case 126: self.volume = min(1, self.volume + 0.1); return nil
                     case 125: self.volume = max(0, self.volume - 0.1); return nil
+                    // Familiar Mac editing keys for the song list.
+                    case 0: return self.selectAll() ? nil : event                       // Cmd-A
+                    case 8:                                                              // Cmd-C
+                        guard !self.selectedIDs.isEmpty else { return event }
+                        NotificationCenter.default.post(name: .ensembleCopy, object: nil)
+                        return nil
+                    case 9:                                                              // Cmd-V
+                        NotificationCenter.default.post(name: .ensemblePaste, object: nil)
+                        return nil
+                    case 51:                                                             // Cmd-Delete
+                        guard !self.selectedIDs.isEmpty else { return event }
+                        NotificationCenter.default.post(name: .ensembleDelete, object: true)
+                        return nil
                     default: return event
                     }
                 }
@@ -353,8 +414,12 @@ final class PlayerService: ObservableObject {
                 case 36, 76: self.playSelected(); return nil
                 case 123: self.seek(to: self.currentTime - 5); return nil
                 case 124: self.seek(to: self.currentTime + 5); return nil
-                case 126: return self.moveSelection(by: -1) ? nil : event
-                case 125: return self.moveSelection(by: 1) ? nil : event
+                case 126: return self.moveSelection(by: -1, extend: event.modifierFlags.contains(.shift)) ? nil : event
+                case 125: return self.moveSelection(by: 1, extend: event.modifierFlags.contains(.shift)) ? nil : event
+                case 51, 117:                                                            // Delete
+                    guard !self.selectedIDs.isEmpty else { return event }
+                    NotificationCenter.default.post(name: .ensembleDelete, object: false)
+                    return nil
                 default: return event
                 }
             }
@@ -395,4 +460,11 @@ final class PlayerService: ObservableObject {
             return .success
         }
     }
+}
+
+extension Notification.Name {
+    static let ensembleCopy = Notification.Name("ensembleCopy")
+    static let ensemblePaste = Notification.Name("ensemblePaste")
+    /// `object` is true for "delete from Ensemble" (Command-Delete), false for the plain Delete key.
+    static let ensembleDelete = Notification.Name("ensembleDelete")
 }
