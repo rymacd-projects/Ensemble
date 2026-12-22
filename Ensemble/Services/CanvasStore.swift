@@ -61,6 +61,91 @@ enum CanvasExporter {
         if let small = render(360, 640) { try writeJPEG(small, to: thumb, quality: 0.85) }
     }
 
+    /// Crops the photo to `crop` (in pixels of the photo) and scales it to exactly `width` x `height`.
+    static func makeBase(_ image: CGImage, crop: CGRect, width: Int, height: Int) -> CGImage? {
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let rect = crop.intersection(bounds).integral
+        guard !rect.isEmpty, let cropped = image.cropping(to: rect),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(cropped, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()
+    }
+
+    /// Turns a photo into a seamless looping 1080 x 1920 MP4 (H.264, 30 fps, no sound, about 5 Mbps,
+    /// well under Spotify's 8 MB limit) using one of the ten styles.
+    static func exportAnimation(source: URL, crop: CGRect, style: CanvasStyle, seconds: Double,
+                                intensity: Double, to out: URL,
+                                progress: (@Sendable (Double) -> Void)? = nil) async throws {
+        guard let image = CoverArt.image(from: source),
+              let base = makeBase(image, crop: crop, width: outW, height: outH) else { throw CanvasError.unreadable }
+        let blurred = CanvasPainter.blurred(base, radius: 28)
+        try? FileManager.default.removeItem(at: out)
+
+        let writer = try AVAssetWriter(outputURL: out, fileType: .mp4)
+        let settings: [String: Any] = [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: outW,
+            AVVideoHeightKey: outH,
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAverageBitRateKey: 5_000_000,
+                AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+                AVVideoMaxKeyFrameIntervalKey: 30
+            ] as [String: Any]
+        ]
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
+        input.expectsMediaDataInRealTime = false
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+            assetWriterInput: input,
+            sourcePixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey as String: outW,
+                kCVPixelBufferHeightKey as String: outH
+            ])
+        guard writer.canAdd(input) else { throw CanvasError.failed("Couldn't start the export.") }
+        writer.add(input)
+        guard writer.startWriting() else {
+            throw CanvasError.failed(writer.error?.localizedDescription ?? "Couldn't start the export.")
+        }
+        writer.startSession(atSourceTime: .zero)
+
+        let fps = 30
+        let total = max(1, Int((seconds * Double(fps)).rounded()))
+        let size = CGSize(width: outW, height: outH)
+        for i in 0..<total {
+            while !input.isReadyForMoreMediaData {
+                try await Task.sleep(nanoseconds: 4_000_000)
+            }
+            guard let pool = adaptor.pixelBufferPool else { throw CanvasError.failed("The export ran out of memory.") }
+            var buffer: CVPixelBuffer?
+            CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+            guard let pixels = buffer else { throw CanvasError.failed("The export ran out of memory.") }
+            autoreleasepool {
+                CVPixelBufferLockBaseAddress(pixels, [])
+                if let context = CGContext(data: CVPixelBufferGetBaseAddress(pixels), width: outW, height: outH,
+                                           bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(pixels),
+                                           space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                           bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+                                               | CGBitmapInfo.byteOrder32Little.rawValue) {
+                    // t never reaches 1, so the last frame leads straight back into the first.
+                    let frame = CanvasFrame(size: size, t: Double(i) / Double(total), seconds: seconds,
+                                            intensity: intensity, base: base, blurred: blurred)
+                    style.draw(context, frame)
+                }
+                CVPixelBufferUnlockBaseAddress(pixels, [])
+            }
+            adaptor.append(pixels, withPresentationTime: CMTime(value: Int64(i), timescale: Int32(fps)))
+            progress?(Double(i + 1) / Double(total))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        guard writer.status == .completed else {
+            throw CanvasError.failed(writer.error?.localizedDescription ?? "The export failed.")
+        }
+    }
+
     /// Trims to `length` seconds from `start`, crops to `crop` (in pixels of the displayed video),
     /// scales to 1080 x 1920, removes the sound and saves an MP4.
     static func exportVideo(source: URL, crop: CGRect, start: Double, length: Double, to out: URL) async throws {
@@ -129,6 +214,8 @@ enum CanvasExporter {
 final class CanvasStore: ObservableObject {
     @Published private(set) var items: [CanvasItem] = []
     @Published var message: String?
+    /// 0...1 while an animated Canvas is being rendered.
+    @Published var exportProgress: Double?
 
     private let fileURL = Paths.base.appendingPathComponent("canvas.json")
 
@@ -216,10 +303,11 @@ final class CanvasStore: ObservableObject {
     // MARK: - Creating
 
     func create(name: String, source: CanvasSource, crop: CGRect, start: Double, length: Double,
-                songID: UUID?) async -> Bool {
+                songID: UUID?, style: CanvasStyle? = nil, intensity: Double = 1) async -> Bool {
+        // A photo becomes an animated video, so every finished Canvas is an MP4.
         var item = CanvasItem(id: UUID(),
                               name: name.isEmpty ? source.originalName : name,
-                              isVideo: source.isVideo, created: Date(), songID: nil)
+                              isVideo: true, created: Date(), songID: nil)
         let out = item.fileURL
         let thumb = item.thumbURL
         let src = source.url
@@ -228,9 +316,16 @@ final class CanvasStore: ObservableObject {
                 try await CanvasExporter.exportVideo(source: src, crop: crop, start: start, length: length, to: out)
                 await CanvasExporter.videoThumbnail(of: out, to: thumb)
             } else {
-                try CanvasExporter.exportPhoto(source: src, crop: crop, to: out, thumb: thumb)
+                exportProgress = 0
+                try await CanvasExporter.exportAnimation(
+                    source: src, crop: crop, style: style ?? .slowZoom, seconds: min(8, max(3, length)),
+                    intensity: intensity, to: out,
+                    progress: { value in Task { @MainActor in self.exportProgress = value } })
+                await CanvasExporter.videoThumbnail(of: out, to: thumb)
+                exportProgress = nil
             }
         } catch {
+            exportProgress = nil
             message = error.localizedDescription
             return false
         }

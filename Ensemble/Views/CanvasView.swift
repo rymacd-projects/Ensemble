@@ -19,6 +19,12 @@ struct CanvasView: View {
     @State private var songID: UUID?
     @State private var busy = false
     @State private var dropTargeted = false
+    @State private var style: CanvasStyle = .slowZoom
+    @State private var intensity = 1.0
+    @State private var sourceImage: CGImage?       // the full photo, kept for the live preview
+    @State private var previewBase: CGImage?       // the framed photo at preview size
+    @State private var previewBlur: CGImage?
+    @State private var isDragging = false
 
     private let frameW: CGFloat = 270
     private let frameH: CGFloat = 480
@@ -80,7 +86,7 @@ struct CanvasView: View {
                     .foregroundStyle(Theme.cyan)
                 Text("Canvas")
                     .font(.system(size: 34, weight: .heavy))
-                Text("Vertical 9:16 · 1080 × 1920 · 3 to 8 seconds · no sound")
+                Text("Vertical 9:16 · 1080 × 1920 · 3 to 8 seconds · no sound · photos become animated loops")
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.textSecondary)
             }
@@ -96,6 +102,7 @@ struct CanvasView: View {
         VStack(alignment: .leading, spacing: 14) {
             if let source {
                 preview(source)
+                if !source.isVideo { stylePicker }
                 controls(source)
             } else {
                 VStack(spacing: 12) {
@@ -139,16 +146,24 @@ struct CanvasView: View {
         let content = contentSize(source)
         return ZStack {
             Color.black
-            Group {
-                if source.isVideo {
-                    LoopingVideo(url: source.url, start: trimStart, length: trimLength)
-                } else if let image = source.image {
-                    Image(nsImage: image).resizable()
+            if !source.isVideo, !isDragging, let base = previewBase {
+                // The chosen style, playing live exactly as it will be exported.
+                AnimatedCanvasPreview(base: base, blurred: previewBlur, style: style,
+                                      seconds: trimLength, intensity: intensity)
+                    .frame(width: frameW, height: frameH)
+                    .allowsHitTesting(false)
+            } else {
+                Group {
+                    if source.isVideo {
+                        LoopingVideo(url: source.url, start: trimStart, length: trimLength)
+                    } else if let image = source.image {
+                        Image(nsImage: image).resizable()
+                    }
                 }
+                .frame(width: content.width, height: content.height)
+                .offset(offset)
+                .allowsHitTesting(false)
             }
-            .frame(width: content.width, height: content.height)
-            .offset(offset)
-            .allowsHitTesting(false)
         }
         .frame(width: frameW, height: frameH)
         .clipped()
@@ -156,10 +171,15 @@ struct CanvasView: View {
         .gesture(
             DragGesture()
                 .onChanged { drag in
+                    isDragging = true
                     offset = clamp(CGSize(width: dragStart.width + drag.translation.width,
                                           height: dragStart.height + drag.translation.height), source)
                 }
-                .onEnded { _ in dragStart = offset }
+                .onEnded { _ in
+                    dragStart = offset
+                    isDragging = false
+                    rebuildPreview()
+                }
         )
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.cyan.opacity(0.7), lineWidth: 1.5))
@@ -181,8 +201,23 @@ struct CanvasView: View {
                     .onChange(of: zoom) { _, _ in
                         offset = clamp(offset, source)
                         dragStart = offset
+                        rebuildPreview()
                     }
                 Image(systemName: "plus.magnifyingglass").foregroundStyle(Theme.textSecondary)
+            }
+
+            if !source.isVideo {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(String(format: "Loop length: %.1f s", trimLength))
+                        .font(.system(size: 12, weight: .semibold))
+                    Slider(value: $trimLength, in: 3...8)
+                    Text("Effect strength")
+                        .font(.system(size: 12, weight: .semibold))
+                    Slider(value: $intensity, in: 0.5...1.5)
+                    Text("Loops seamlessly · MP4 · 1080 × 1920 · no sound · Spotify-ready")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.textSecondary)
+                }
             }
 
             if source.isVideo {
@@ -225,7 +260,14 @@ struct CanvasView: View {
                 Button { clearEditor() } label: { ActionLabel("Cancel", icon: "xmark") }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(busy)
-                if busy { ProgressView().controlSize(.small) }
+                if busy {
+                    if source.isVideo {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        ProgressView(value: canvasStore.exportProgress ?? 0)
+                            .frame(maxWidth: 70)
+                    }
+                }
             }
         }
     }
@@ -326,24 +368,80 @@ struct CanvasView: View {
         trimStart = 0
         trimLength = loaded.isVideo ? min(8, max(loaded.duration, 0.5)) : 8
         name = loaded.originalName
+        style = .slowZoom
+        intensity = 1
+        sourceImage = loaded.isVideo ? nil : CoverArt.image(from: loaded.url)
+        rebuildPreview()
+    }
+
+    /// Where the frame sits on the picture, in the picture's own pixels.
+    private func currentCrop(_ source: CanvasSource) -> CGRect {
+        let content = contentSize(source)
+        let scale = baseScale(source) * CGFloat(zoom)
+        let x = (content.width / 2 - frameW / 2 - offset.width) / scale
+        let y = (content.height / 2 - frameH / 2 - offset.height) / scale
+        return CGRect(x: x, y: y, width: frameW / scale, height: frameH / scale)
+    }
+
+    /// Re-frames the picture for the live animated preview after you move or zoom it.
+    private func rebuildPreview() {
+        guard let source, !source.isVideo, let full = sourceImage,
+              let base = CanvasExporter.makeBase(full, crop: currentCrop(source), width: 540, height: 960) else {
+            previewBase = nil
+            previewBlur = nil
+            return
+        }
+        previewBase = base
+        previewBlur = CanvasPainter.blurred(base, radius: 14)
+    }
+
+    private var stylePicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("CHOOSE A STYLE")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(Theme.textSecondary)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                ForEach(CanvasStyle.allCases) { option in
+                    let chosen = style == option
+                    Button { style = option } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: option.icon)
+                            Text(option.title).lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Theme.blue.opacity(chosen ? 0.35 : 0.10)))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(chosen ? Theme.cyan : Theme.hairline, lineWidth: chosen ? 2 : 1))
+                        .shadow(color: Theme.cyan.opacity(chosen ? 0.5 : 0), radius: 6)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Text(style.detail)
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.textSecondary)
+        }
     }
 
     private func clearEditor() {
         if let source { canvasStore.discard(source) }
         source = nil
+        sourceImage = nil
+        previewBase = nil
+        previewBlur = nil
     }
 
     private func create(_ source: CanvasSource) {
-        // Where the frame sits on the picture, in the picture's own pixels.
-        let content = contentSize(source)
-        let scale = baseScale(source) * CGFloat(zoom)
-        let x = (content.width / 2 - frameW / 2 - offset.width) / scale
-        let y = (content.height / 2 - frameH / 2 - offset.height) / scale
-        let crop = CGRect(x: x, y: y, width: frameW / scale, height: frameH / scale)
+        let crop = currentCrop(source)
         busy = true
         Task { @MainActor in
             let ok = await canvasStore.create(name: name, source: source, crop: crop,
-                                              start: trimStart, length: trimLength, songID: songID)
+                                              start: trimStart, length: trimLength, songID: songID,
+                                              style: source.isVideo ? nil : style, intensity: intensity)
             busy = false
             if ok { clearEditor() }
         }
@@ -365,6 +463,31 @@ struct CanvasView: View {
             return true
         }
         return false
+    }
+}
+
+// MARK: - Live animated preview
+
+/// Plays the chosen style over and over, drawn by the same code that renders the exported video.
+struct AnimatedCanvasPreview: View {
+    let base: CGImage
+    let blurred: CGImage?
+    let style: CanvasStyle
+    let seconds: Double
+    let intensity: Double
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 24)) { timeline in
+            let length = max(1, seconds)
+            let t = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: length) / length
+            let frame = CanvasFrame(size: CGSize(width: base.width, height: base.height), t: t, seconds: length,
+                                    intensity: intensity, base: base, blurred: blurred)
+            if let image = CanvasPainter.render(frame, style: style) {
+                Image(decorative: image, scale: 1).resizable().interpolation(.high)
+            } else {
+                Color.black
+            }
+        }
     }
 }
 
